@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Radar de Nativas · Campo GPS</title>
+
+  <!-- PWA / Pantalla Completa Móvil -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Radar Nativas" />
+  <meta name="theme-color" content="#090d0b" />
+  <link id="pwaManifestLink" rel="manifest" href="" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Leaflet MarkerCluster CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d0b;
+      color: #f3f7f4;
+      overscroll-behavior: none;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: #0d1410;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Marcador de usuario estilo Radar + Cono/Flecha de Orientación */
+    .user-radar-wrap {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .user-radar-pulse {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.35);
+      animation: radarPulse 2s infinite ease-out;
+    }
+    .user-heading-cone {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 0;
+      height: 0;
+      transform-origin: 50% 28px;
+      margin-left: -14px;
+      border-left: 14px solid transparent;
+      border-right: 14px solid transparent;
+      border-bottom: 24px solid rgba(56, 189, 248, 0.55);
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.8));
+      transition: transform 0.15s linear;
+    }
+    .user-radar-dot {
+      position: relative;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #0284c7;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.95);
+      z-index: 2;
+    }
+    @keyframes radarPulse {
+      0% { transform: scale(0.45); opacity: 0.9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    /* Pines circulares con foto de la planta */
+    .plant-pin {
+      width: 46px;
+      height: 46px;
+      border-radius: 9999px;
+      border: 3px solid #10b981;
+      background-color: #064e3b;
+      background-size: cover;
+      background-position: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      position: relative;
+    }
+    .plant-pin.is-needs-id {
+      border-color: #f59e0b;
+    }
+    .plant-pin.is-introduced {
+      border-color: #f43f5e;
+      opacity: 0.82;
+    }
+    .plant-pin.is-collected {
+      opacity: 0.38;
+      filter: grayscale(85%);
+      border-color: #64748b;
+    }
+    .plant-pin.is-selected {
+      transform: scale(1.24);
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.45), 0 6px 16px rgba(0,0,0,0.8);
+      z-index: 999 !important;
+    }
+    .plant-pin-badge {
+      position: absolute;
+      bottom: -4px;
+      right: -4px;
+      background: #065f46;
+      color: #ecfdf5;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 9999px;
+      border: 1.5px solid #090d0b;
+      line-height: 1.1;
+    }
+
+    /* Clusters */
+    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+      background-color: rgba(16, 185, 129, 0.28) !important;
+    }
+    .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+      background-color: #059669 !important;
+      color: #ffffff !important;
+      font-weight: 800 !important;
+      font-family: 'Inter', sans-serif !important;
+      border: 2px solid #ecfdf5;
+    }
+
+    /* Animación del Bottom Sheet */
+    .bottom-sheet {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bottom-sheet.closed {
+      transform: translateY(105%);
+      pointer-events: none;
+    }
+    .bottom-sheet.open {
+      transform: translateY(0%);
+      pointer-events: auto;
+    }
+
+    /* Modo mapa inmersivo (barra superior colapsada) */
+    body.hud-collapsed #hudFiltersPanel {
+      display: none !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(9, 13, 11, 0.72) !important;
+      color: #9ca3af !important;
+      font-size: 10px !important;
+      border-top-left-radius: 8px;
+    }
+    .leaflet-control-attribution a {
+      color: #34d399 !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Contenedor del Mapa -->
+  <div id="map"></div>
+
+  <!-- Aviso Inteligente si se abre como file:// o content:// -->
+  <div id="protocolWarningBanner" class="hidden fixed inset-x-3 top-20 z-[1250] bg-amber-950/95 border border-amber-500/70 text-amber-100 p-3.5 rounded-2xl shadow-2xl backdrop-blur-md">
+    <div class="flex items-start justify-between gap-2">
+      <div class="text-xs leading-relaxed">
+        <p class="font-extrabold text-amber-300 text-sm mb-1">⚠️ Abierto como archivo local (file:// / content://)</p>
+        <p>Chrome móvil bloquea el GPS y la caché Service Worker en archivos locales. Subilo como <code class="bg-black/40 px-1.5 py-0.5 rounded text-emerald-300">index.html</code> a <strong>GitHub Pages (HTTPS)</strong> para activar GPS en vivo, pantalla completa instalable y modo sin señal. Mientras tanto podés usar <strong>📍 Simular GPS</strong>.</p>
+      </div>
+      <button id="dismissProtocolWarningBtn" class="w-8 h-8 rounded-xl bg-black/40 text-amber-200 flex items-center justify-center shrink-0 font-bold">✕</button>
+    </div>
+  </div>
+
+  <!-- Banner de Estado / Toast no intrusivo -->
+  <div id="toastBanner" class="fixed top-36 left-1/2 -translate-x-1/2 z-[1200] hidden max-w-[92vw] bg-neutral-900/95 border border-emerald-500/40 text-emerald-100 text-xs font-medium px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md text-center">
+    <span id="toastText">Cargando...</span>
+  </div>
+
+  <!-- Barra Superior Flotante: Buscador + Controles HUD + Filtros -->
+  <header class="fixed top-0 left-0 right-0 z-[1000] p-2.5 sm:p-3 pointer-events-none flex flex-col gap-2" style="padding-top: max(0.625rem, env(safe-area-inset-top));">
+    <!-- Fila 1: Buscador, Búsqueda Remota en ArgentiNat, Contador y Colapsar/Pantalla Completa -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-neutral-950/95 backdrop-blur-md border border-emerald-900/60 rounded-2xl px-2.5 py-2 shadow-xl">
+      <div class="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0 text-emerald-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+        </svg>
+      </div>
+
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Buscar planta (asclepia, vibora, tala...)"
+        class="w-full min-w-0 bg-transparent text-sm text-white placeholder-neutral-400 focus:outline-none"
+      />
+
+      <button id="clearSearchBtn" class="hidden text-neutral-400 hover:text-white p-1.5 rounded-lg shrink-0" title="Limpiar búsqueda">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <button id="remoteSearchBtn" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl transition shadow" title="Buscar directamente en ArgentiNat dentro de esta zona">
+        🔍 ArgentiNat
+      </button>
+
+      <div id="countBadge" class="shrink-0 bg-emerald-950 border border-emerald-700/60 text-emerald-300 text-xs font-bold px-2.5 py-1 rounded-xl">
+        0
+      </div>
+
+      <!-- Botón Colapsar Filtros para despejar mapa -->
+      <button id="toggleHudBtn" class="shrink-0 w-8 h-8 rounded-xl bg-neutral-900 border border-neutral-700/80 text-neutral-300 flex items-center justify-center active:scale-95" title="Mostrar / Ocultar filtros">
+        <svg id="toggleHudIcon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Panel Colapsable de Filtros y Chips -->
+    <div id="hudFiltersPanel" class="flex flex-col gap-2">
+      <!-- Fila 2: Chips de Filtro Táctiles -->
+      <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button id="filterEstablishmentBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-emerald-200 border-emerald-700/70">
+          <span>🌱 Todas (inc. sin etiq.)</span>
+        </button>
+
+        <button id="filterPendingBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700">
+          <span>🎯 Pendientes</span>
+        </button>
+
+        <button id="filterResearchBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700">
+          <span>🔬 Grado Inv.</span>
+        </button>
+
+        <button id="simGpsBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-sky-300 border-sky-800/70">
+          <span>📍 Simular GPS</span>
+        </button>
+
+        <button id="nearbyListBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-amber-300 border-amber-800/70">
+          <span>🧭 Más cercanas</span>
+        </button>
+      </div>
+
+      <!-- Fila 3: Top Especies de la Zona (Chips dinámicos) -->
+      <div id="speciesChipsBar" class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+    </div>
+  </header>
+
+  <!-- Barra de Progreso de Carga API -->
+  <div id="loadingBar" class="fixed top-0 left-0 right-0 z-[1300] h-1 bg-neutral-900 hidden">
+    <div id="loadingProgress" class="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style="width: 15%"></div>
+  </div>
+
+  <!-- Botones Flotantes Laterales (Derecha - Zona Pulgar) -->
+  <div class="fixed right-3 bottom-24 z-[950] flex flex-col gap-2.5">
+    <!-- Botón Pantalla Completa -->
+    <button id="fullscreenBtn" class="w-12 h-12 rounded-2xl bg-neutral-950/90 border border-neutral-700/80 text-white shadow-xl flex flex-col items-center justify-center active:scale-95 transition" title="Pantalla Completa">
+      <svg class="w-5 h-5 text-purple-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" />
+      </svg>
+      <span id="fullscreenLabel" class="text-[9px] font-bold text-neutral-300 mt-0.5">FULL</span>
+    </button>
+
+    <!-- Cambiar capa Satélite / Mapa -->
+    <button id="toggleLayerBtn" class="w-12 h-12 rounded-2xl bg-neutral-950/90 border border-neutral-700/80 text-white shadow-xl flex flex-col items-center justify-center active:scale-95 transition" title="Cambiar vista Satélite / Calles">
+      <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+      </svg>
+      <span id="layerLabel" class="text-[9px] font-bold text-neutral-300 mt-0.5">SAT</span>
+    </button>
+
+    <!-- Encuadrar zona de estudio -->
+    <button id="fitZoneBtn" class="w-12 h-12 rounded-2xl bg-neutral-950/90 border border-neutral-700/80 text-white shadow-xl flex flex-col items-center justify-center active:scale-95 transition" title="Ver toda la zona">
+      <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+      </svg>
+      <span class="text-[9px] font-bold text-neutral-300 mt-0.5">ZONA</span>
+    </button>
+
+    <!-- Centrar / Seguir GPS en vivo -->
+    <button id="followGpsBtn" class="w-12 h-12 rounded-2xl bg-sky-600 border border-sky-300 text-white shadow-xl flex flex-col items-center justify-center active:scale-95 transition" title="Seguir mi ubicación GPS">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+      </svg>
+      <span class="text-[9px] font-bold mt-0.5">GPS</span>
+    </button>
+  </div>
+
+  <!-- Barra Inferior de Estado GPS y Preparación Offline -->
+  <footer id="bottomStatusBar" class="fixed bottom-3 left-3 right-3 z-[900] bg-neutral-950/95 backdrop-blur-md border border-neutral-800 rounded-2xl px-3 py-2.5 shadow-2xl flex items-center justify-between gap-2" style="margin-bottom: env(safe-area-inset-bottom);">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="gpsStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 animate-pulse"></span>
+      <div class="min-w-0">
+        <p id="gpsStatusText" class="text-xs font-semibold text-neutral-100 truncate">Buscando señal GPS...</p>
+        <div class="flex items-center gap-1.5">
+          <span id="offlineStatusPill" class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/70 shrink-0">
+            Online
+          </span>
+          <p id="cacheInfoText" class="text-[11px] text-neutral-400 truncate">Zona Pereyra · ArgentiNat</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="openOfflineModalBtn" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-xs font-extrabold text-white active:scale-95 transition shadow-lg flex items-center gap-1" title="Pre-descargar datos, mapa y fotos para usar sin internet">
+        <span>📥 Preparar salida</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Modal "Preparar Salida Offline" (Caché Forzada en 2 Capas) -->
+  <section id="offlinePrepModal" class="hidden fixed inset-0 z-[1200] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-neutral-950 border-t sm:border border-emerald-800/70 rounded-t-3xl sm:rounded-3xl w-full max-w-md p-5 flex flex-col gap-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-extrabold text-white">📥 Preparar salida offline</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">Guarda datos, mapas y fotos en tu teléfono para caminar sin señal 4G.</p>
+        </div>
+        <button id="closeOfflineModalBtn" class="w-9 h-9 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <!-- Estado de las 2 Capas de Caché -->
+      <div class="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-3.5 flex flex-col gap-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Capa 1 · Base IndexedDB:</span>
+          <span id="cacheStatsDb" class="font-bold text-emerald-300">0 plantas guardadas</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Capa 2 · Service Worker Cache:</span>
+          <span id="cacheStatsSw" class="font-bold text-sky-300">Verificando...</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Archivos / Tiles / Fotos cacheados:</span>
+          <span id="cacheStatsEntries" class="font-bold text-amber-300">0 elementos</span>
+        </div>
+      </div>
+
+      <!-- Barra de Progreso de Pre-descarga -->
+      <div id="offlinePrepProgressBox" class="hidden flex flex-col gap-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="offlinePrepStepLabel" class="font-semibold text-emerald-300">Iniciando...</span>
+          <span id="offlinePrepPctLabel" class="font-bold text-white">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-neutral-800 rounded-full overflow-hidden">
+          <div id="offlinePrepBar" class="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Acciones -->
+      <div class="flex flex-col gap-2">
+        <button id="startFullOfflinePrepBtn" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+          <span>⚡ Descargar todo para campo (Datos + Mapa + Fotos)</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="syncOnlyBtn" class="py-2.5 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-emerald-300 active:scale-95">
+            ↻ Actualizar plantas
+          </button>
+          <button id="exportOfflineHtmlBtn" class="py-2.5 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-sky-300 active:scale-95">
+            💾 Respaldo .HTML
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel Deslizante Inferior: Ficha de Planta (Bottom Sheet) -->
+  <section id="plantSheet" class="bottom-sheet closed fixed inset-x-0 bottom-0 z-[1100] bg-neutral-950 border-t border-emerald-700/60 rounded-t-3xl shadow-[0_-12px_40px_rgba(0,0,0,0.85)] max-h-[84vh] flex flex-col" style="padding-bottom: env(safe-area-inset-bottom);">
+    <div class="w-full flex justify-center pt-2.5 pb-1 shrink-0 cursor-pointer" id="closeSheetHandle">
+      <div class="w-12 h-1.5 rounded-full bg-neutral-700"></div>
+    </div>
+
+    <div class="px-4 pb-5 overflow-y-auto flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap mb-1">
+            <span id="sheetNativeBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              Nativa
+            </span>
+            <span id="sheetQualityBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40">
+              Grado Inv.
+            </span>
+            <span id="sheetDistanceBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40">
+              -- m
+            </span>
+            <span id="sheetDateBadge" class="text-[11px] text-neutral-400">
+              --
+            </span>
+          </div>
+          <h2 id="sheetCommonName" class="text-lg font-extrabold text-white leading-tight truncate">
+            Nombre común
+          </h2>
+          <p id="sheetSciName" class="text-sm italic text-emerald-300/90 truncate">
+            Nombre científico
+          </p>
+        </div>
+
+        <button id="closeSheetBtn" class="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center shrink-0 active:scale-95">
+          ✕
+        </button>
+      </div>
+
+      <!-- Carrusel de Fotos de la Observación -->
+      <div class="relative">
+        <div id="sheetPhotos" class="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory rounded-2xl"></div>
+        <span id="photoCounterBadge" class="absolute bottom-2 right-2 bg-black/75 text-white text-[11px] font-semibold px-2 py-0.5 rounded-lg backdrop-blur-sm">
+          1/1
+        </span>
+      </div>
+
+      <p id="sheetDescription" class="hidden text-xs text-neutral-300 bg-neutral-900/90 border border-neutral-800 rounded-xl p-2.5 leading-relaxed"></p>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="toggleCollectedBtn" class="col-span-2 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] bg-emerald-600 text-white shadow-lg">
+          <span>✅ Marcar como recolectada</span>
+        </button>
+
+        <a id="openGmapsBtn" href="#" target="_blank" rel="noopener noreferrer" class="py-3 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold flex items-center justify-center gap-1.5 text-center">
+          <span>🗺️ Abrir en Maps</span>
+        </a>
+
+        <a id="openInatBtn" href="#" target="_blank" rel="noopener noreferrer" class="py-3 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 text-center">
+          <span>🌿 Ver en ArgentiNat</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Lista "Más Cercanas" -->
+  <section id="nearbyModal" class="hidden fixed inset-0 z-[1150] bg-black/80 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
+    <div class="bg-neutral-950 border-t sm:border border-neutral-800 rounded-t-3xl sm:rounded-3xl max-h-[82vh] w-full max-w-lg mx-auto flex flex-col shadow-2xl">
+      <div class="p-4 border-b border-neutral-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white">🧭 Plantas más cercanas</h3>
+          <p id="nearbySubtitle" class="text-xs text-neutral-400">Ordenadas por distancia a tu punto GPS</p>
+        </div>
+        <button id="closeNearbyBtn" class="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+      <div id="nearbyListContainer" class="p-3 overflow-y-auto flex flex-col gap-2"></div>
+    </div>
+  </section>
+
+  <!-- Lightbox Pantalla Completa para Inspeccionar Hojas / Tallos -->
+  <div id="photoLightbox" class="hidden fixed inset-0 z-[1400] bg-black/95 flex flex-col items-center justify-center p-3">
+    <button id="closeLightboxBtn" class="absolute top-4 right-4 w-11 h-11 rounded-full bg-neutral-900 border border-neutral-700 text-white text-lg font-bold flex items-center justify-center z-10">
+      ✕
+    </button>
+    <img id="lightboxImg" src="" alt="Detalle de planta" class="max-w-full max-h-[85vh] object-contain rounded-xl" />
+    <p id="lightboxCaption" class="text-xs text-neutral-300 mt-3 text-center"></p>
+  </div>
+
+  <!-- Datos Embebidos (para respaldo HTML portable) -->
+  <script id="embedded-observations-data" type="application/json">null</script>
+
+  <script>
+    /**
+     * CONFIGURACIÓN DE LA ZONA (Parque Pereyra Iraola y alrededores)
+     */
+    const AREA_BOUNDS = {
+      swlat: -34.84768007759305,
+      swlng: -58.16285049614257,
+      nelat: -34.795315,
+      nelng: -58.0783539
+    };
+
+    const CACHE_NAME = 'radar-nativas-pereyra-sw-v1';
+    const IDB_CONFIG = {
+      DB_NAME: 'RadarNativasPereyraDB',
+      DB_VERSION: 1,
+      STORE_NAME: 'observations_store',
+      RECORD_KEY: 'pereyra_observations_v1'
+    };
+
+    const STORAGE_KEYS = {
+      OBS_CACHE_FALLBACK: 'radar_nativas_pereyra_cache_v3',
+      COLLECTED_IDS: 'radar_nativas_collected_v1'
+    };
+
+    // Estado global
+    const state = {
+      observations: [],
+      filteredObservations: [],
+      collectedIds: new Set(),
+      filters: {
+        search: '',
+        establishmentMode: 'all', // 'all' | 'hide_introduced' | 'only_native'
+        onlyPending: false,
+        onlyResearch: false,
+        selectedSpecies: ''
+      },
+      pagination: {
+        lowestId: null,
+        totalResults: null,
+        hasMore: false,
+        isFetching: false
+      },
+      gps: {
+        lat: null,
+        lng: null,
+        accuracy: null,
+        heading: null,
+        follow: true,
+        simMode: false,
+        watchId: null
+      },
+      selectedObs: null,
+      isSatellite: true,
+      swActive: false,
+      hudCollapsed: false
+    };
+
+    let map, satelliteLayer, streetLayer, clusterGroup, userMarker, userAccuracyCircle, zoneRect;
+    const markerById = new Map();
+
+    /**
+     * 0. INICIALIZACIÓN PWA (MANIFEST DINÁMICO + SERVICE WORKER + PROTOCOLO)
+     */
+    (function setupPwaManifest() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#064e3b"/><circle cx="256" cy="256" r="170" fill="none" stroke="#34d399" stroke-width="24" stroke-dasharray="32 24"/><circle cx="256" cy="256" r="56" fill="#38bdf8"/><path d="M256 110c48 48 48 110 0 146-48-36-48-98 0-146z" fill="#10b981"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'Radar de Nativas · Campo GPS',
+          short_name: 'Radar Nativas',
+          description: 'Localizador GPS offline de flora nativa en Parque Pereyra Iraola',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          orientation: 'any',
+          background_color: '#090d0b',
+          theme_color: '#090d0b',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        document.getElementById('pwaManifestLink').href = URL.createObjectURL(manifestBlob);
+      } catch (e) {
+        console.warn('Manifest dinámico no soportado:', e);
+      }
+    })();
+
+    async function registerForcedServiceWorker() {
+      const isLocalFile = window.location.protocol === 'file:' || window.location.protocol === 'content:';
+      if (isLocalFile) {
+        document.getElementById('protocolWarningBanner').classList.remove('hidden');
+        document.getElementById('cacheStatsSw').textContent = 'Bloqueado en file:// (requiere HTTPS)';
+        return;
+      }
+
+      if (!('serviceWorker' in navigator)) {
+        document.getElementById('cacheStatsSw').textContent = 'No soportado';
+        return;
+      }
+
+      // Código del Service Worker que intercepta y fuerza caché persistente
+      const swCode = `
+        const CACHE_NAME = '${CACHE_NAME}';
+        const CACHEABLE_HOSTS = [
+          'unpkg.com',
+          'cdn.tailwindcss.com',
+          'fonts.googleapis.com',
+          'fonts.gstatic.com',
+          'server.arcgisonline.com',
+          'tile.openstreetmap.org',
+          'static.inaturalist.org',
+          'inaturalist-open-data.s3.amazonaws.com'
+        ];
+
+        self.addEventListener('install', (event) => {
+          self.skipWaiting();
+        });
+
+        self.addEventListener('activate', (event) => {
+          event.waitUntil(self.clients.claim());
+        });
+
+        function shouldCacheRequest(urlObj, sameOrigin) {
+          if (sameOrigin) return true;
+          return CACHEABLE_HOSTS.some((h) => urlObj.hostname === h || urlObj.hostname.endsWith('.' + h));
+        }
+
+        self.addEventListener('fetch', (event) => {
+          const req = event.request;
+          if (req.method !== 'GET') return;
+          const urlObj = new URL(req.url);
+          const sameOrigin = urlObj.origin === self.location.origin;
+
+          // No cachear llamadas dinámicas de búsqueda a la API (van a IndexedDB)
+          if (urlObj.hostname === 'api.inaturalist.org') return;
+
+          if (!shouldCacheRequest(urlObj, sameOrigin)) return;
+
+          event.respondWith(
+            caches.open(CACHE_NAME).then(async (cache) => {
+              const cached = await cache.match(req, { ignoreSearch: false });
+              if (cached) {
+                // Actualizar en segundo plano si es el documento principal
+                if (sameOrigin) {
+                  fetch(req).then((netRes) => {
+                    if (netRes && (netRes.ok || netRes.type === 'opaque')) {
+                      cache.put(req, netRes.clone());
+                    }
+                  }).catch(() => {});
+                }
+                return cached;
+              }
+              try {
+                const netRes = await fetch(req);
+                if (netRes && (netRes.ok || netRes.type === 'opaque')) {
+                  cache.put(req, netRes.clone());
+                }
+                return netRes;
+              } catch (err) {
+                return cached || Response.error();
+              }
+            })
+          );
+        });
+      `;
+
+      try {
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+        await navigator.serviceWorker.register(swUrl);
+        state.swActive = true;
+        document.getElementById('cacheStatsSw').textContent = 'Activo (Cache-First)';
+        // Cachear explícitamente el documento actual y librerías base
+        await precacheCoreAssets();
+      } catch (err) {
+        console.warn('No se pudo registrar SW via Blob, usando Cache API directa:', err);
+        document.getElementById('cacheStatsSw').textContent = 'Cache API directa activa';
+        await precacheCoreAssets();
+      }
+    }
+
+    async function precacheCoreAssets() {
+      if (!('caches' in window)) return;
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const coreUrls = [
+          window.location.href,
+          'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+          'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+          'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css',
+          'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css',
+          'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js'
+        ];
+        await Promise.allSettled(
+          coreUrls.map(async (u) => {
+            const existing = await cache.match(u);
+            if (!existing) {
+              const res = await fetch(u, { mode: u.startsWith(window.location.origin) ? 'same-origin' : 'cors' });
+              if (res && (res.ok || res.type === 'opaque')) {
+                await cache.put(u, res);
+              }
+            }
+          })
+        );
+      } catch (e) {
+        console.warn('Error precacheando core:', e);
+      }
+    }
+
+    /**
+     * CAPA 1 DE CACHÉ: INDEXEDDB (SOPORTA MILES DE REGISTROS SIN LÍMITE DE 5MB)
+     */
+    function openObservationsDb() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          reject(new Error('IndexedDB no soportado'));
+          return;
+        }
+        const req = indexedDB.open(IDB_CONFIG.DB_NAME, IDB_CONFIG.DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_CONFIG.STORE_NAME)) {
+            db.createObjectStore(IDB_CONFIG.STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveObservationsToIdb(items) {
+      const payload = { timestamp: Date.now(), items };
+      try {
+        const db = await openObservationsDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_CONFIG.STORE_NAME, 'readwrite');
+          tx.objectStore(IDB_CONFIG.STORE_NAME).put(payload, IDB_CONFIG.RECORD_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('Fallback a localStorage:', e);
+        try {
+          localStorage.setItem(STORAGE_KEYS.OBS_CACHE_FALLBACK, JSON.stringify(payload));
+        } catch {}
+      }
+    }
+
+    async function loadObservationsFromIdb() {
+      try {
+        const db = await openObservationsDb();
+        const data = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_CONFIG.STORE_NAME, 'readonly');
+          const req = tx.objectStore(IDB_CONFIG.STORE_NAME).get(IDB_CONFIG.RECORD_KEY);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (data && Array.isArray(data.items) && data.items.length > 0) return data;
+      } catch (e) {
+        console.warn('Leyendo fallback localStorage:', e);
+      }
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.OBS_CACHE_FALLBACK);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return null;
+    }
+
+    /**
+     * Inicialización al cargar DOM
+     */
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadCollectedIds();
+      initMap();
+      bindEvents();
+      updateNetworkStatusUI();
+      window.addEventListener('online', updateNetworkStatusUI);
+      window.addEventListener('offline', updateNetworkStatusUI);
+
+      await registerForcedServiceWorker();
+      startGpsTracking();
+      startCompassTracking();
+      await loadInitialData();
+      updateCacheStatsUI();
+    });
+
+    function updateNetworkStatusUI() {
+      const pill = document.getElementById('offlineStatusPill');
+      if (navigator.onLine) {
+        pill.textContent = 'Online';
+        pill.className = 'text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/70 shrink-0';
+      } else {
+        pill.textContent = 'Modo Offline (Cache)';
+        pill.className = 'text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-700/80 shrink-0';
+      }
+    }
+
+    /**
+     * 1. MAPA LEAFLET + CAPAS + CLUSTERS
+     */
+    function initMap() {
+      const centerLat = (AREA_BOUNDS.swlat + AREA_BOUNDS.nelat) / 2;
+      const centerLng = (AREA_BOUNDS.swlng + AREA_BOUNDS.nelng) / 2;
+
+      map = L.map('map', {
+        center: [centerLat, centerLng],
+        zoom: 14,
+        zoomControl: false,
+        preferCanvas: true
+      });
+
+      satelliteLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          crossOrigin: true,
+          attribution: 'Esri Satélite · ArgentiNat'
+        }
+      );
+
+      streetLayer = L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {
+          maxZoom: 19,
+          crossOrigin: true,
+          attribution: '© OpenStreetMap · ArgentiNat'
+        }
+      );
+
+      satelliteLayer.addTo(map);
+
+      const boundsLatLng = [
+        [AREA_BOUNDS.swlat, AREA_BOUNDS.swlng],
+        [AREA_BOUNDS.nelat, AREA_BOUNDS.nelng]
+      ];
+      zoneRect = L.rectangle(boundsLatLng, {
+        color: '#34d399',
+        weight: 2,
+        dashArray: '6, 6',
+        fillColor: '#10b981',
+        fillOpacity: 0.04,
+        interactive: false
+      }).addTo(map);
+
+      map.fitBounds(boundsLatLng, { padding: [20, 20] });
+
+      clusterGroup = L.markerClusterGroup({
+        maxClusterRadius: 48,
+        disableClusteringAtZoom: 16,
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false,
+        chunkedLoading: true
+      });
+      map.addLayer(clusterGroup);
+
+      map.on('dragstart', () => {
+        if (state.gps.follow) {
+          state.gps.follow = false;
+          updateFollowButtonUI();
+        }
+      });
+
+      map.on('click', (e) => {
+        if (state.gps.simMode) {
+          updateUserPosition(e.latlng.lat, e.latlng.lng, 8, null, true);
+          showToast('📍 Posición simulada actualizada');
+        }
+      });
+    }
+
+    /**
+     * 2. GEOLOCALIZACIÓN EN VIVO + BRÚJULA / HEADING
+     */
+    function startGpsTracking() {
+      if (!('geolocation' in navigator)) {
+        updateGpsStatus('GPS no disponible en este navegador', 'bg-red-500');
+        return;
+      }
+
+      if (state.gps.watchId !== null) {
+        navigator.geolocation.clearWatch(state.gps.watchId);
+      }
+
+      state.gps.watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (state.gps.simMode) return;
+          updateUserPosition(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            pos.coords.accuracy,
+            pos.coords.heading,
+            false
+          );
+        },
+        (err) => {
+          console.warn('Error GPS:', err);
+          if (!state.gps.simMode) {
+            if (err.code === 1) {
+              updateGpsStatus('Permiso de GPS denegado (revisá HTTPS / ajustes)', 'bg-red-500');
+            } else {
+              updateGpsStatus('Buscando satélites GPS...', 'bg-amber-400');
+            }
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 3000,
+          timeout: 15000
+        }
+      );
+    }
+
+    function startCompassTracking() {
+      const handleOrientation = (e) => {
+        if (state.gps.simMode) return;
+        let heading = null;
+        if (typeof e.webkitCompassHeading === 'number') {
+          heading = e.webkitCompassHeading;
+        } else if (typeof e.alpha === 'number' && e.absolute) {
+          heading = (360 - e.alpha) % 360;
+        }
+        if (heading !== null && !isNaN(heading)) {
+          state.gps.heading = heading;
+          const cone = document.getElementById('userHeadingConeEl');
+          if (cone) {
+            cone.style.display = 'block';
+            cone.style.transform = `rotate(${Math.round(heading)}deg)`;
+          }
+        }
+      };
+      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+      window.addEventListener('deviceorientation', handleOrientation, true);
+    }
+
+    function updateUserPosition(lat, lng, accuracy = 15, heading = null, isSimulated = false) {
+      state.gps.lat = lat;
+      state.gps.lng = lng;
+      state.gps.accuracy = Math.round(accuracy);
+      if (typeof heading === 'number' && !isNaN(heading)) {
+        state.gps.heading = heading;
+      }
+
+      const latLng = [lat, lng];
+      const headingStyle = state.gps.heading !== null
+        ? `display:block; transform: rotate(${Math.round(state.gps.heading)}deg);`
+        : 'display:none;';
+
+      if (!userMarker) {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="user-radar-wrap"><div id="userHeadingConeEl" class="user-heading-cone" style="${headingStyle}"></div><div class="user-radar-pulse"></div><div class="user-radar-dot"></div></div>`,
+          iconSize: [56, 56],
+          iconAnchor: [28, 28]
+        });
+        userMarker = L.marker(latLng, { icon, zIndexOffset: 1000 }).addTo(map);
+        userAccuracyCircle = L.circle(latLng, {
+          radius: accuracy,
+          color: '#38bdf8',
+          weight: 1,
+          fillColor: '#0284c7',
+          fillOpacity: 0.14,
+          interactive: false
+        }).addTo(map);
+      } else {
+        userMarker.setLatLng(latLng);
+        userAccuracyCircle.setLatLng(latLng).setRadius(accuracy);
+        const cone = document.getElementById('userHeadingConeEl');
+        if (cone && state.gps.heading !== null) {
+          cone.style.display = 'block';
+          cone.style.transform = `rotate(${Math.round(state.gps.heading)}deg)`;
+        }
+      }
+
+      if (state.gps.follow) {
+        map.panTo(latLng, { animate: true, duration: 0.5 });
+      }
+
+      const modeLabel = isSimulated ? 'GPS Simulado' : `GPS ±${state.gps.accuracy} m`;
+      updateGpsStatus(`${modeLabel} · ${lat.toFixed(5)}, ${lng.toFixed(5)}`, isSimulated ? 'bg-sky-400' : 'bg-emerald-400');
+
+      if (state.selectedObs) {
+        updateSelectedSheetDistance();
+      }
+    }
+
+    function updateGpsStatus(text, dotColorClass) {
+      document.getElementById('gpsStatusText').textContent = text;
+      const dot = document.getElementById('gpsStatusDot');
+      dot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotColorClass}`;
+    }
+
+    /**
+     * 3. CARGA INICIAL (EMBEBIDOS -> INDEXEDDB INSTANTÁNEO -> RED EN SEGUNDO PLANO)
+     */
+    async function loadInitialData() {
+      // 1) Datos embebidos (si viene de un respaldo HTML)
+      try {
+        const embeddedRaw = document.getElementById('embedded-observations-data').textContent;
+        const embedded = JSON.parse(embeddedRaw);
+        if (Array.isArray(embedded) && embedded.length > 0) {
+          state.observations = embedded;
+          updatePaginationMetaFromCurrent();
+          await saveObservationsToIdb(embedded);
+          buildTopSpeciesChips();
+          applyFiltersAndRender();
+        }
+      } catch {}
+
+      // 2) Carga inmediata desde IndexedDB (0 ms offline)
+      const cached = await loadObservationsFromIdb();
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        state.observations = cached.items;
+        updatePaginationMetaFromCurrent();
+        const dateStr = new Date(cached.timestamp).toLocaleDateString('es-AR', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        document.getElementById('cacheInfoText').textContent = `${cached.items.length} plantas (${dateStr})`;
+        buildTopSpeciesChips();
+        applyFiltersAndRender();
+      }
+
+      // 3) Si hay conexión, sincronizar observaciones nuevas o completar paginación
+      if (navigator.onLine) {
+        const isFirstLoad = state.observations.length === 0;
+        await fetchArgentiNatObservations({
+          reset: false,
+          maxPagesToFetch: isFirstLoad ? 10 : 3
+        });
+      } else if (state.observations.length === 0) {
+        showToast('📴 Sin conexión y sin datos guardados aún. Conectate una vez para descargar.');
+      }
+    }
+
+    function updatePaginationMetaFromCurrent() {
+      if (state.observations.length === 0) {
+        state.pagination.lowestId = null;
+        return;
+      }
+      let minId = Infinity;
+      for (const obs of state.observations) {
+        if (obs.id < minId) minId = obs.id;
+      }
+      state.pagination.lowestId = minId !== Infinity ? minId : null;
+    }
+
+    async function mergeObservations(newItems) {
+      const mapById = new Map();
+      for (const obs of state.observations) {
+        mapById.set(obs.id, obs);
+      }
+      let addedCount = 0;
+      for (const item of newItems) {
+        if (!mapById.has(item.id)) addedCount++;
+        mapById.set(item.id, item);
+      }
+      state.observations = Array.from(mapById.values()).sort((a, b) => b.id - a.id);
+      updatePaginationMetaFromCurrent();
+      await saveObservationsToIdb(state.observations);
+      updateCacheStatsUI();
+      return addedCount;
+    }
+
+    async function fetchArgentiNatObservations({ reset = false, maxPagesToFetch = 10, onProgress = null } = {}) {
+      if (state.pagination.isFetching) return;
+      state.pagination.isFetching = true;
+
+      const loadingBar = document.getElementById('loadingBar');
+      const loadingProgress = document.getElementById('loadingProgress');
+      loadingBar.classList.remove('hidden');
+      loadingProgress.style.width = '10%';
+
+      let cursorIdBelow = reset ? null : state.pagination.lowestId;
+      let totalInZone = state.pagination.totalResults;
+
+      try {
+        for (let pageIdx = 1; pageIdx <= maxPagesToFetch; pageIdx++) {
+          const params = new URLSearchParams({
+            iconic_taxa: 'Plantae',
+            photos: 'true',
+            geo: 'true',
+            quality_grade: 'research,needs_id',
+            swlat: AREA_BOUNDS.swlat,
+            swlng: AREA_BOUNDS.swlng,
+            nelat: AREA_BOUNDS.nelat,
+            nelng: AREA_BOUNDS.nelng,
+            locale: 'es',
+            preferred_place_id: '7190',
+            per_page: '200',
+            order_by: 'id',
+            order: 'desc'
+          });
+
+          if (cursorIdBelow) {
+            params.set('id_below', String(cursorIdBelow));
+          }
+
+          const url = `https://api.inaturalist.org/v1/observations?${params.toString()}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+
+          if (typeof data.total_results === 'number' && totalInZone === null) {
+            totalInZone = data.total_results;
+            state.pagination.totalResults = totalInZone;
+          }
+
+          const results = Array.isArray(data.results) ? data.results : [];
+          if (results.length === 0) {
+            state.pagination.hasMore = false;
+            break;
+          }
+
+          const lowestRawId = results.reduce((min, r) => (r.id < min ? r.id : min), Infinity);
+          if (lowestRawId !== Infinity) {
+            cursorIdBelow = lowestRawId;
+          }
+
+          const normalized = normalizeObservations(results);
+          await mergeObservations(normalized);
+
+          const pct = totalInZone
+            ? Math.min(96, Math.round((state.observations.length / totalInZone) * 100))
+            : Math.min(95, Math.round((pageIdx / maxPagesToFetch) * 100));
+          loadingProgress.style.width = `${pct}%`;
+
+          if (onProgress) {
+            onProgress(state.observations.length, totalInZone, pct);
+          }
+
+          if (pageIdx === 1 || pageIdx % 2 === 0) {
+            buildTopSpeciesChips();
+            applyFiltersAndRender();
+          }
+
+          if (results.length < 200) {
+            state.pagination.hasMore = false;
+            break;
+          } else {
+            state.pagination.hasMore = true;
+          }
+        }
+
+        buildTopSpeciesChips();
+        applyFiltersAndRender();
+        document.getElementById('cacheInfoText').textContent = `${state.observations.length} plantas en caché`;
+      } catch (err) {
+        console.error('Error sincronizando ArgentiNat:', err);
+        if (state.observations.length > 0 && !onProgress) {
+          showToast('📴 Usando datos guardados en caché local');
+        }
+      } finally {
+        state.pagination.isFetching = false;
+        loadingProgress.style.width = '100%';
+        setTimeout(() => loadingBar.classList.add('hidden'), 300);
+      }
+    }
+
+    /**
+     * Búsqueda directa en ArgentiNat dentro del rectángulo (y guardado automático en caché)
+     */
+    async function searchSpeciesOnArgentiNat(rawQuery) {
+      const q = rawQuery.trim();
+      if (!q) {
+        showToast('✍️ Escribí el nombre de una planta para buscar');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('📴 Estás sin conexión: filtrando sobre las plantas cacheadas');
+        return;
+      }
+
+      const loadingBar = document.getElementById('loadingBar');
+      const loadingProgress = document.getElementById('loadingProgress');
+      const remoteBtn = document.getElementById('remoteSearchBtn');
+      loadingBar.classList.remove('hidden');
+      loadingProgress.style.width = '40%';
+      remoteBtn.disabled = true;
+      remoteBtn.textContent = '⏳...';
+      showToast(`🔍 Buscando "${q}" en ArgentiNat...`);
+
+      try {
+        const params = new URLSearchParams({
+          q,
+          iconic_taxa: 'Plantae',
+          photos: 'true',
+          locale: 'es',
+          preferred_place_id: '7190',
+          nelat: AREA_BOUNDS.nelat,
+          nelng: AREA_BOUNDS.nelng,
+          swlat: AREA_BOUNDS.swlat,
+          swlng: AREA_BOUNDS.swlng,
+          per_page: '200'
+        });
+
+        const url = `https://api.inaturalist.org/v1/observations?${params.toString()}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const results = Array.isArray(data.results) ? data.results : [];
+
+        if (results.length === 0) {
+          showToast(`No se encontraron registros de "${q}" en esta zona`);
+          return;
+        }
+
+        const normalized = normalizeObservations(results);
+        const added = await mergeObservations(normalized);
+
+        // Pre-cachear también las miniaturas de los resultados recién encontrados
+        precacheImageUrls(normalized.map((o) => o.photos[0].thumb));
+
+        state.filters.establishmentMode = 'all';
+        state.filters.onlyResearch = false;
+        syncFilterButtonsUI();
+
+        buildTopSpeciesChips();
+        applyFiltersAndRender();
+        document.getElementById('cacheInfoText').textContent = `${state.observations.length} plantas en caché`;
+        showToast(`✅ ${normalized.length} registros de "${q}" guardados en caché (+${added} nuevos)`);
+
+        if (state.filteredObservations.length > 0 && state.filteredObservations.length <= 15) {
+          const bounds = L.latLngBounds(state.filteredObservations.map((o) => [o.lat, o.lng]));
+          state.gps.follow = false;
+          updateFollowButtonUI();
+          map.fitBounds(bounds, { padding: [60, 60], maxZoom: 16 });
+        }
+      } catch (err) {
+        console.error('Error búsqueda remota:', err);
+        showToast('⚠️ Error buscando en ArgentiNat');
+      } finally {
+        remoteBtn.disabled = false;
+        remoteBtn.textContent = '🔍 ArgentiNat';
+        loadingProgress.style.width = '100%';
+        setTimeout(() => loadingBar.classList.add('hidden'), 300);
+      }
+    }
+
+    /**
+     * 4. ASISTENTE "PREPARAR SALIDA OFFLINE" (DATOS + TILES ZOOMS 13-16 + FOTOS)
+     */
+    function latLngToTile(lat, lng, zoom) {
+      const n = Math.pow(2, zoom);
+      const x = Math.floor(((lng + 180) / 360) * n);
+      const latRad = (lat * Math.PI) / 180;
+      const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+      return { x, y };
+    }
+
+    function generateAreaTileUrls(zooms = [13, 14, 15, 16]) {
+      const urls = [];
+      for (const z of zooms) {
+        const nw = latLngToTile(AREA_BOUNDS.nelat, AREA_BOUNDS.swlng, z);
+        const se = latLngToTile(AREA_BOUNDS.swlat, AREA_BOUNDS.nelng, z);
+        for (let x = nw.x; x <= se.x; x++) {
+          for (let y = nw.y; y <= se.y; y++) {
+            // Satélite Esri
+            urls.push(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`);
+            // Calles OSM (zooms 13-15 para senderos principales)
+            if (z <= 15) {
+              const sub = ['a', 'b', 'c'][(x + y) % 3];
+              urls.push(`https://${sub}.tile.openstreetmap.org/${z}/${x}/${y}.png`);
+            }
+          }
+        }
+      }
+      return urls;
+    }
+
+    async function batchCacheUrls(urls, onBatchProgress) {
+      if (!('caches' in window) || urls.length === 0) return;
+      const cache = await caches.open(CACHE_NAME);
+      const BATCH_SIZE = 12;
+      let done = 0;
+
+      for (let i = 0; i < urls.length; i += BATCH_SIZE) {
+        const slice = urls.slice(i, i + BATCH_SIZE);
+        await Promise.allSettled(
+          slice.map(async (u) => {
+            try {
+              const existing = await cache.match(u);
+              if (!existing) {
+                const res = await fetch(u, { mode: 'cors' });
+                if (res && (res.ok || res.type === 'opaque')) {
+                  await cache.put(u, res);
+                }
+              }
+            } catch {}
+          })
+        );
+        done += slice.length;
+        if (onBatchProgress) onBatchProgress(Math.min(done, urls.length), urls.length);
+      }
+    }
+
+    async function precacheImageUrls(urls) {
+      await batchCacheUrls(urls.slice(0, 120), null);
+      updateCacheStatsUI();
+    }
+
+    async function runFullOfflinePreparation() {
+      if (!navigator.onLine) {
+        showToast('📴 Necesitás internet para descargar el paquete offline');
+        return;
+      }
+
+      const btn = document.getElementById('startFullOfflinePrepBtn');
+      const progressBox = document.getElementById('offlinePrepProgressBox');
+      const stepLabel = document.getElementById('offlinePrepStepLabel');
+      const pctLabel = document.getElementById('offlinePrepPctLabel');
+      const bar = document.getElementById('offlinePrepBar');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      progressBox.classList.remove('hidden');
+
+      const setStep = (label, pct) => {
+        stepLabel.textContent = label;
+        pctLabel.textContent = `${pct}%`;
+        bar.style.width = `${pct}%`;
+      };
+
+      try {
+        // Paso A: Completar observaciones de la zona (hasta 2.000)
+        setStep('1/3 Descargando observaciones de Pereyra...', 5);
+        await fetchArgentiNatObservations({
+          reset: false,
+          maxPagesToFetch: 10,
+          onProgress: (count, total, subPct) => {
+            const overall = 5 + Math.round(subPct * 0.25);
+            setStep(`1/3 Plantas guardadas: ${count}${total ? '/' + total : ''}`, overall);
+          }
+        });
+
+        // Paso B: Pre-cachear mosaicos del mapa (zooms 13 a 16)
+        const tileUrls = generateAreaTileUrls([13, 14, 15, 16]);
+        setStep(`2/3 Descargando ${tileUrls.length} mosaicos de mapa...`, 32);
+        await batchCacheUrls(tileUrls, (done, total) => {
+          const overall = 32 + Math.round((done / total) * 38);
+          setStep(`2/3 Mapa satelital y senderos (${done}/${total})`, overall);
+        });
+
+        // Paso C: Pre-cachear miniaturas de candidatas nativas
+        const candidateThumbs = state.observations
+          .filter((o) => !o.isIntroduced && o.photos && o.photos[0])
+          .slice(0, 350)
+          .map((o) => o.photos[0].thumb);
+
+        setStep(`3/3 Guardando ${candidateThumbs.length} fotos de plantas...`, 72);
+        await batchCacheUrls(candidateThumbs, (done, total) => {
+          const overall = 72 + Math.round((done / total) * 28);
+          setStep(`3/3 Fotos en caché (${done}/${total})`, overall);
+        });
+
+        setStep('✅ ¡Listo para campo sin señal!', 100);
+        await updateCacheStatsUI();
+        showToast('🎒 Paquete offline completo: datos, mapa y fotos guardados');
+      } catch (err) {
+        console.error('Error preparando paquete offline:', err);
+        setStep('⚠️ Descarga parcial (revisá conexión)', 100);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    async function updateCacheStatsUI() {
+      document.getElementById('cacheStatsDb').textContent = `${state.observations.length} plantas guardadas`;
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const keys = await cache.keys();
+          document.getElementById('cacheStatsEntries').textContent = `${keys.length} elementos`;
+        } catch {
+          document.getElementById('cacheStatsEntries').textContent = 'Disponible';
+        }
+      }
+    }
+
+    /**
+     * Normalización de observaciones y textos
+     */
+    function normalizeObservations(rawList) {
+      const seen = new Set();
+      const clean = [];
+
+      for (const item of rawList) {
+        if (!item || seen.has(item.id)) continue;
+        seen.add(item.id);
+
+        let lat = null, lng = null;
+        if (item.geojson && Array.isArray(item.geojson.coordinates)) {
+          lng = parseFloat(item.geojson.coordinates[0]);
+          lat = parseFloat(item.geojson.coordinates[1]);
+        } else if (item.location) {
+          const parts = item.location.split(',');
+          lat = parseFloat(parts[0]);
+          lng = parseFloat(parts[1]);
+        }
+        if (isNaN(lat) || isNaN(lng)) continue;
+
+        const photos = (item.photos || [])
+          .map((p) => {
+            const url = p.url || '';
+            if (!url) return null;
+            return {
+              thumb: url.replace('/square.', '/small.'),
+              medium: url.replace('/square.', '/medium.'),
+              large: url.replace('/square.', '/large.')
+            };
+          })
+          .filter(Boolean);
+
+        if (photos.length === 0) continue;
+
+        const taxon = item.taxon || {};
+        const sciName = taxon.name || item.species_guess || 'Planta sin identificar';
+        const commonName = taxon.preferred_common_name || item.species_guess || sciName;
+
+        const estMeans = taxon.establishment_means?.establishment_means || '';
+        const isNative = Boolean(taxon.native) || estMeans === 'native' || estMeans === 'endemic';
+        const isEndemic = Boolean(taxon.endemic) || estMeans === 'endemic';
+        const isIntroduced = Boolean(taxon.introduced) || estMeans === 'introduced';
+
+        clean.push({
+          id: item.id,
+          lat,
+          lng,
+          sciName,
+          commonName: capitalizeFirst(commonName),
+          speciesGuess: item.species_guess || '',
+          isNative,
+          isEndemic,
+          isIntroduced,
+          quality: item.quality_grade || 'needs_id',
+          observedOn: item.observed_on || '',
+          description: item.description || '',
+          photos
+        });
+      }
+
+      return clean;
+    }
+
+    function normalizeText(str) {
+      if (!str) return '';
+      return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    /**
+     * 5. FILTRADO Y RENDERIZADO DE MARCADORES
+     */
+    function applyFiltersAndRender() {
+      const q = normalizeText(state.filters.search.trim());
+
+      state.filteredObservations = state.observations.filter((obs) => {
+        if (state.filters.establishmentMode === 'only_native' && !obs.isNative) return false;
+        if (state.filters.establishmentMode === 'hide_introduced' && obs.isIntroduced) return false;
+        if (state.filters.onlyResearch && obs.quality !== 'research') return false;
+        if (state.filters.onlyPending && state.collectedIds.has(obs.id)) return false;
+        if (state.filters.selectedSpecies && obs.sciName !== state.filters.selectedSpecies) return false;
+
+        if (q) {
+          const matchCommon = normalizeText(obs.commonName).includes(q);
+          const matchSci = normalizeText(obs.sciName).includes(q);
+          const matchGuess = normalizeText(obs.speciesGuess).includes(q);
+          if (!matchCommon && !matchSci && !matchGuess) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('countBadge').textContent = state.filteredObservations.length;
+      renderMarkers();
+    }
+
+    function renderMarkers() {
+      clusterGroup.clearLayers();
+      markerById.clear();
+
+      const markers = [];
+
+      for (const obs of state.filteredObservations) {
+        const isCollected = state.collectedIds.has(obs.id);
+        const isSelected = state.selectedObs && state.selectedObs.id === obs.id;
+
+        let classes = 'plant-pin';
+        if (obs.isIntroduced) classes += ' is-introduced';
+        else if (obs.quality !== 'research') classes += ' is-needs-id';
+        if (isCollected) classes += ' is-collected';
+        if (isSelected) classes += ' is-selected';
+
+        const extraPhotosBadge = obs.photos.length > 1
+          ? `<span class="plant-pin-badge">+${obs.photos.length - 1}</span>`
+          : '';
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="${classes}" style="background-image: url('${obs.photos[0].thumb}')">${extraPhotosBadge}</div>`,
+          iconSize: [46, 46],
+          iconAnchor: [23, 23]
+        });
+
+        const marker = L.marker([obs.lat, obs.lng], { icon });
+        marker.on('click', () => openPlantSheet(obs));
+
+        markers.push(marker);
+        markerById.set(obs.id, marker);
+      }
+
+      clusterGroup.addLayers(markers);
+    }
+
+    function buildTopSpeciesChips() {
+      const counts = new Map();
+      for (const obs of state.observations) {
+        if (obs.isIntroduced) continue;
+        if (!obs.sciName || obs.sciName === 'Plantae' || obs.sciName === 'Planta sin identificar') continue;
+        const entry = counts.get(obs.sciName) || { sciName: obs.sciName, commonName: obs.commonName, count: 0 };
+        entry.count += 1;
+        counts.set(obs.sciName, entry);
+      }
+
+      const top = Array.from(counts.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 14);
+
+      const bar = document.getElementById('speciesChipsBar');
+      bar.innerHTML = '';
+
+      for (const sp of top) {
+        const btn = document.createElement('button');
+        const active = state.filters.selectedSpecies === sp.sciName;
+        btn.className = `shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border transition ${
+          active
+            ? 'bg-emerald-500 text-neutral-950 border-emerald-300 font-bold'
+            : 'bg-neutral-950/85 text-neutral-300 border-neutral-800 hover:border-emerald-700'
+        }`;
+        btn.textContent = `${sp.commonName} (${sp.count})`;
+        btn.onclick = () => {
+          state.filters.selectedSpecies = state.filters.selectedSpecies === sp.sciName ? '' : sp.sciName;
+          buildTopSpeciesChips();
+          applyFiltersAndRender();
+        };
+        bar.appendChild(btn);
+      }
+    }
+
+    /**
+     * 6. FICHA INFERIOR DE PLANTA (BOTTOM SHEET)
+     */
+    function openPlantSheet(obs) {
+      state.selectedObs = obs;
+      renderMarkers();
+
+      document.getElementById('sheetCommonName').textContent = obs.commonName;
+      document.getElementById('sheetSciName').textContent = obs.sciName;
+
+      const nativeBadge = document.getElementById('sheetNativeBadge');
+      if (obs.isEndemic) {
+        nativeBadge.textContent = '⭐ Endémica';
+        nativeBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else if (obs.isNative) {
+        nativeBadge.textContent = '🌿 Nativa';
+        nativeBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else if (obs.isIntroduced) {
+        nativeBadge.textContent = '⚠️ Exótica';
+        nativeBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else {
+        nativeBadge.textContent = '🌱 Sin etiquetar';
+        nativeBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-neutral-700/60 text-neutral-200 border border-neutral-500/60';
+      }
+
+      const qualityBadge = document.getElementById('sheetQualityBadge');
+      if (obs.quality === 'research') {
+        qualityBadge.textContent = '🔬 Grado Inv.';
+        qualityBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40';
+      } else {
+        qualityBadge.textContent = '🕒 Necesita ID';
+        qualityBadge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35';
+      }
+
+      document.getElementById('sheetDateBadge').textContent = obs.observedOn
+        ? `📅 ${formatObsDate(obs.observedOn)}`
+        : '';
+
+      updateSelectedSheetDistance();
+
+      const photosContainer = document.getElementById('sheetPhotos');
+      photosContainer.innerHTML = '';
+      obs.photos.forEach((photo, idx) => {
+        const img = document.createElement('img');
+        img.src = photo.medium;
+        img.alt = `${obs.commonName} (${idx + 1})`;
+        img.className = 'h-48 sm:h-56 w-auto min-w-[210px] max-w-[85vw] object-cover rounded-2xl border border-neutral-800 snap-center cursor-zoom-in shrink-0 bg-neutral-900';
+        img.onerror = () => {
+          // Si no estaba cacheada la medium offline, intentar fallback a la thumb ya cacheada
+          if (img.src !== photo.thumb) {
+            img.src = photo.thumb;
+          } else {
+            img.src = 'https://placehold.co/400x300/064e3b/ecfdf5?text=Sin+Foto+Offline';
+          }
+        };
+        img.onclick = () => openLightbox(photo.large || photo.medium, `${obs.commonName} (${obs.sciName})`);
+        photosContainer.appendChild(img);
+      });
+
+      document.getElementById('photoCounterBadge').textContent = `${obs.photos.length} ${obs.photos.length === 1 ? 'foto' : 'fotos'} · tocá para ampliar`;
+
+      const descEl = document.getElementById('sheetDescription');
+      if (obs.description && obs.description.trim()) {
+        descEl.textContent = obs.description.trim();
+        descEl.classList.remove('hidden');
+      } else {
+        descEl.classList.add('hidden');
+      }
+
+      updateCollectedButtonUI(obs.id);
+
+      document.getElementById('openGmapsBtn').href = `https://www.google.com/maps/search/?api=1&query=${obs.lat},${obs.lng}`;
+      document.getElementById('openInatBtn').href = `https://www.argentinat.org/observations/${obs.id}`;
+
+      const sheet = document.getElementById('plantSheet');
+      sheet.classList.remove('closed');
+      sheet.classList.add('open');
+    }
+
+    function closePlantSheet() {
+      state.selectedObs = null;
+      const sheet = document.getElementById('plantSheet');
+      sheet.classList.remove('open');
+      sheet.classList.add('closed');
+      renderMarkers();
+    }
+
+    function updateSelectedSheetDistance() {
+      const badge = document.getElementById('sheetDistanceBadge');
+      if (!state.selectedObs || state.gps.lat === null || state.gps.lng === null) {
+        badge.textContent = '📍 Activá GPS para distancia';
+        return;
+      }
+      const dist = haversineMeters(state.gps.lat, state.gps.lng, state.selectedObs.lat, state.selectedObs.lng);
+      const dir = cardinalDirection(state.gps.lat, state.gps.lng, state.selectedObs.lat, state.selectedObs.lng);
+      badge.textContent = `🧭 A ${formatDistance(dist)} (${dir})`;
+    }
+
+    /**
+     * 7. RECOLECTADAS + EXPORTAR RESPALDO HTML
+     */
+    function loadCollectedIds() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.COLLECTED_IDS);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) state.collectedIds = new Set(arr);
+        }
+      } catch {}
+    }
+
+    function saveCollectedIds() {
+      localStorage.setItem(STORAGE_KEYS.COLLECTED_IDS, JSON.stringify(Array.from(state.collectedIds)));
+    }
+
+    function updateCollectedButtonUI(obsId) {
+      const btn = document.getElementById('toggleCollectedBtn');
+      const isCol = state.collectedIds.has(obsId);
+      if (isCol) {
+        btn.className = 'col-span-2 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] bg-neutral-800 border border-neutral-600 text-neutral-300';
+        btn.innerHTML = '<span>↩️ Desmarcar (volver a mostrar activa)</span>';
+      } else {
+        btn.className = 'col-span-2 py-3.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg';
+        btn.innerHTML = '<span>✅ Marcar como recolectada / Ocultar</span>';
+      }
+    }
+
+    function exportOfflineHtml() {
+      if (!state.observations || state.observations.length === 0) {
+        showToast('⚠️ Esperá a que carguen las observaciones primero');
+        return;
+      }
+
+      const docClone = document.documentElement.cloneNode(true);
+      const dataScript = docClone.querySelector('#embedded-observations-data');
+      if (dataScript) {
+        dataScript.textContent = JSON.stringify(state.observations);
+      }
+
+      const mapDiv = docClone.querySelector('#map');
+      if (mapDiv) {
+        mapDiv.innerHTML = '';
+        mapDiv.className = '';
+      }
+
+      const htmlContent = '<!DOCTYPE html>\n' + docClone.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `radar-nativas-pereyra-${new Date().toISOString().slice(0, 10)}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`💾 Respaldo HTML descargado con ${state.observations.length} plantas`);
+    }
+
+    /**
+     * 8. LISTA DE PROXIMIDAD ("MÁS CERCANAS")
+     */
+    function openNearbyModal() {
+      const container = document.getElementById('nearbyListContainer');
+      container.innerHTML = '';
+
+      const refLat = state.gps.lat ?? (AREA_BOUNDS.swlat + AREA_BOUNDS.nelat) / 2;
+      const refLng = state.gps.lng ?? (AREA_BOUNDS.swlng + AREA_BOUNDS.nelng) / 2;
+      const hasGps = state.gps.lat !== null;
+
+      document.getElementById('nearbySubtitle').textContent = hasGps
+        ? 'Ordenadas por distancia real a tu ubicación'
+        : 'Sin GPS activo: ordenadas respecto al centro de la zona';
+
+      const sorted = [...state.filteredObservations]
+        .map((obs) => ({
+          obs,
+          dist: haversineMeters(refLat, refLng, obs.lat, obs.lng),
+          dir: cardinalDirection(refLat, refLng, obs.lat, obs.lng)
+        }))
+        .sort((a, b) => a.dist - b.dist)
+        .slice(0, 35);
+
+      if (sorted.length === 0) {
+        container.innerHTML = '<p class="text-xs text-neutral-400 text-center py-6">No hay plantas con los filtros actuales.</p>';
+      } else {
+        for (const item of sorted) {
+          const isCol = state.collectedIds.has(item.obs.id);
+          const row = document.createElement('button');
+          row.className = `w-full flex items-center gap-3 p-2.5 rounded-2xl border text-left transition active:scale-[0.99] ${
+            isCol
+              ? 'bg-neutral-900/40 border-neutral-800/60 opacity-50'
+              : 'bg-neutral-900 border-neutral-800 hover:border-emerald-700'
+          }`;
+          row.innerHTML = `
+            <img src="${item.obs.photos[0].thumb}" alt="" class="w-12 h-12 rounded-xl object-cover shrink-0 bg-neutral-800" />
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold text-white truncate">${item.obs.commonName}</p>
+              <p class="text-xs italic text-emerald-400 truncate">${item.obs.sciName}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="inline-block text-xs font-extrabold text-sky-300 bg-sky-950/80 border border-sky-800/70 px-2 py-0.5 rounded-lg">
+                ${formatDistance(item.dist)}
+              </span>
+              <p class="text-[10px] text-neutral-400 mt-0.5">Rumbo ${item.dir}</p>
+            </div>
+          `;
+          row.onclick = () => {
+            document.getElementById('nearbyModal').classList.add('hidden');
+            state.gps.follow = false;
+            updateFollowButtonUI();
+            map.setView([item.obs.lat, item.obs.lng], 17, { animate: true });
+            openPlantSheet(item.obs);
+          };
+          container.appendChild(row);
+        }
+      }
+
+      document.getElementById('nearbyModal').classList.remove('hidden');
+    }
+
+    /**
+     * 9. EVENTOS DE INTERFAZ Y PANTALLA COMPLETA
+     */
+    function syncFilterButtonsUI() {
+      const estBtn = document.getElementById('filterEstablishmentBtn');
+      if (state.filters.establishmentMode === 'all') {
+        estBtn.className = 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-emerald-200 border-emerald-700/70';
+        estBtn.innerHTML = '<span>🌱 Todas (inc. sin etiq.)</span>';
+      } else if (state.filters.establishmentMode === 'hide_introduced') {
+        estBtn.className = 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-teal-700 text-white border-teal-400 shadow';
+        estBtn.innerHTML = '<span>🛡️ Ocultar Exóticas</span>';
+      } else {
+        estBtn.className = 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-emerald-600 text-white border-emerald-400 shadow';
+        estBtn.innerHTML = '<span>🌿 Solo Nativas etiq.</span>';
+      }
+
+      const filterResearchBtn = document.getElementById('filterResearchBtn');
+      filterResearchBtn.className = state.filters.onlyResearch
+        ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-teal-600 text-white border-teal-400 shadow'
+        : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700';
+    }
+
+    function toggleFullscreenMode() {
+      const docEl = document.documentElement;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+      if (!isFs) {
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (req) {
+          req.call(docEl).catch(() => {
+            // Fallback visual si el navegador restringe Fullscreen API
+            state.hudCollapsed = true;
+            document.body.classList.add('hud-collapsed');
+            showToast('🗺️ Vista despejada activada');
+          });
+        } else {
+          state.hudCollapsed = !state.hudCollapsed;
+          document.body.classList.toggle('hud-collapsed', state.hudCollapsed);
+        }
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) exit.call(document).catch(() => {});
+      }
+    }
+
+    function bindEvents() {
+      document.getElementById('dismissProtocolWarningBtn').addEventListener('click', () => {
+        document.getElementById('protocolWarningBanner').classList.add('hidden');
+      });
+
+      // Buscador
+      const searchInput = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      const remoteSearchBtn = document.getElementById('remoteSearchBtn');
+
+      searchInput.addEventListener('input', (e) => {
+        state.filters.search = e.target.value;
+        clearBtn.classList.toggle('hidden', !e.target.value);
+        if (state.filters.selectedSpecies) {
+          state.filters.selectedSpecies = '';
+          buildTopSpeciesChips();
+        }
+        applyFiltersAndRender();
+      });
+
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchSpeciesOnArgentiNat(searchInput.value);
+        }
+      });
+
+      remoteSearchBtn.addEventListener('click', () => searchSpeciesOnArgentiNat(searchInput.value));
+
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.filters.search = '';
+        clearBtn.classList.add('hidden');
+        applyFiltersAndRender();
+      });
+
+      // Colapsar filtros HUD
+      document.getElementById('toggleHudBtn').addEventListener('click', () => {
+        state.hudCollapsed = !state.hudCollapsed;
+        document.body.classList.toggle('hud-collapsed', state.hudCollapsed);
+        document.getElementById('toggleHudIcon').style.transform = state.hudCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      // Pantalla completa
+      document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreenMode);
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        document.getElementById('fullscreenLabel').textContent = isFs ? 'SALIR' : 'FULL';
+        setTimeout(() => map.invalidateSize(), 200);
+      });
+
+      // Filtros
+      document.getElementById('filterEstablishmentBtn').addEventListener('click', () => {
+        const order = ['all', 'hide_introduced', 'only_native'];
+        const nextIdx = (order.indexOf(state.filters.establishmentMode) + 1) % order.length;
+        state.filters.establishmentMode = order[nextIdx];
+        syncFilterButtonsUI();
+        applyFiltersAndRender();
+      });
+
+      const filterPendingBtn = document.getElementById('filterPendingBtn');
+      filterPendingBtn.addEventListener('click', () => {
+        state.filters.onlyPending = !state.filters.onlyPending;
+        filterPendingBtn.className = state.filters.onlyPending
+          ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-amber-600 text-white border-amber-400 shadow'
+          : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700';
+        applyFiltersAndRender();
+      });
+
+      document.getElementById('filterResearchBtn').addEventListener('click', () => {
+        state.filters.onlyResearch = !state.filters.onlyResearch;
+        syncFilterButtonsUI();
+        applyFiltersAndRender();
+      });
+
+      // Simular GPS
+      const simGpsBtn = document.getElementById('simGpsBtn');
+      simGpsBtn.addEventListener('click', () => {
+        state.gps.simMode = !state.gps.simMode;
+        simGpsBtn.className = state.gps.simMode
+          ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-sky-600 text-white border-sky-300 shadow'
+          : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-sky-300 border-sky-800/70';
+
+        if (state.gps.simMode) {
+          const c = map.getCenter();
+          updateUserPosition(c.lat, c.lng, 8, null, true);
+          showToast('👆 Tocá cualquier punto del mapa para simular que caminás ahí');
+        } else {
+          showToast('🛰️ Volviendo a GPS real del dispositivo');
+          startGpsTracking();
+        }
+      });
+
+      // Modal Más Cercanas
+      document.getElementById('nearbyListBtn').addEventListener('click', openNearbyModal);
+      document.getElementById('closeNearbyBtn').addEventListener('click', () => {
+        document.getElementById('nearbyModal').classList.add('hidden');
+      });
+
+      // Capas y Zona
+      document.getElementById('toggleLayerBtn').addEventListener('click', () => {
+        state.isSatellite = !state.isSatellite;
+        if (state.isSatellite) {
+          map.removeLayer(streetLayer);
+          satelliteLayer.addTo(map);
+          document.getElementById('layerLabel').textContent = 'SAT';
+        } else {
+          map.removeLayer(satelliteLayer);
+          streetLayer.addTo(map);
+          document.getElementById('layerLabel').textContent = 'MAPA';
+        }
+      });
+
+      document.getElementById('fitZoneBtn').addEventListener('click', () => {
+        state.gps.follow = false;
+        updateFollowButtonUI();
+        map.fitBounds(zoneRect.getBounds(), { padding: [20, 20] });
+      });
+
+      document.getElementById('followGpsBtn').addEventListener('click', () => {
+        state.gps.follow = !state.gps.follow;
+        updateFollowButtonUI();
+        if (state.gps.follow && state.gps.lat !== null) {
+          map.setView([state.gps.lat, state.gps.lng], Math.max(map.getZoom(), 16), { animate: true });
+        } else if (state.gps.lat === null) {
+          showToast('📡 Solicitando ubicación GPS...');
+          startGpsTracking();
+        }
+      });
+
+      // Modal Preparar Salida Offline
+      document.getElementById('openOfflineModalBtn').addEventListener('click', async () => {
+        await updateCacheStatsUI();
+        document.getElementById('offlinePrepModal').classList.remove('hidden');
+      });
+      document.getElementById('closeOfflineModalBtn').addEventListener('click', () => {
+        document.getElementById('offlinePrepModal').classList.add('hidden');
+      });
+      document.getElementById('startFullOfflinePrepBtn').addEventListener('click', runFullOfflinePreparation);
+      document.getElementById('syncOnlyBtn').addEventListener('click', async () => {
+        document.getElementById('offlinePrepModal').classList.add('hidden');
+        showToast('↻ Sincronizando plantas recientes...');
+        await fetchArgentiNatObservations({ reset: true, maxPagesToFetch: 10 });
+        showToast(`✅ ${state.observations.length} plantas sincronizadas`);
+      });
+      document.getElementById('exportOfflineHtmlBtn').addEventListener('click', exportOfflineHtml);
+
+      // Bottom Sheet
+      document.getElementById('closeSheetBtn').addEventListener('click', closePlantSheet);
+      document.getElementById('closeSheetHandle').addEventListener('click', closePlantSheet);
+
+      document.getElementById('toggleCollectedBtn').addEventListener('click', () => {
+        if (!state.selectedObs) return;
+        const id = state.selectedObs.id;
+        if (state.collectedIds.has(id)) {
+          state.collectedIds.delete(id);
+          showToast('🌱 Planta reactivada en el radar');
+        } else {
+          state.collectedIds.add(id);
+          showToast('✅ Marcada como recolectada');
+        }
+        saveCollectedIds();
+        updateCollectedButtonUI(id);
+        applyFiltersAndRender();
+      });
+
+      // Lightbox
+      document.getElementById('closeLightboxBtn').addEventListener('click', () => {
+        document.getElementById('photoLightbox').classList.add('hidden');
+      });
+      document.getElementById('photoLightbox').addEventListener('click', (e) => {
+        if (e.target.id === 'photoLightbox') {
+          document.getElementById('photoLightbox').classList.add('hidden');
+        }
+      });
+    }
+
+    function updateFollowButtonUI() {
+      const btn = document.getElementById('followGpsBtn');
+      btn.className = state.gps.follow
+        ? 'w-12 h-12 rounded-2xl bg-sky-600 border border-sky-300 text-white shadow-xl flex flex-col items-center justify-center active:scale-95 transition'
+        : 'w-12 h-12 rounded-2xl bg-neutral-950/90 border border-neutral-700/80 text-neutral-300 shadow-xl flex flex-col items-center justify-center active:scale-95 transition';
+    }
+
+    function openLightbox(src, caption) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightboxCaption').textContent = caption;
+      document.getElementById('photoLightbox').classList.remove('hidden');
+    }
+
+    /**
+     * UTILIDADES GEOGRÁFICAS Y DE FORMATO
+     */
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function cardinalDirection(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      const brng = (toDeg(Math.atan2(y, x)) + 360) % 360;
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+      return dirs[Math.round(brng / 45) % 8];
+    }
+
+    function formatDistance(meters) {
+      if (meters < 1000) return `${Math.round(meters)} m`;
+      return `${(meters / 1000).toFixed(2)} km`;
+    }
+
+    function formatObsDate(dateStr) {
+      try {
+        const [y, m, d] = dateStr.split('-');
+        const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        return `${d} ${months[parseInt(m, 10) - 1]} ${y}`;
+      } catch {
+        return dateStr;
+      }
+    }
+
+    function capitalizeFirst(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastText').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
+    }
+  </script>
+</body>
+</html>
