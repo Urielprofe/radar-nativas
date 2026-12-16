@@ -1,0 +1,917 @@
+<!-- ... existing code ... -->
+      border-radius: 9999px;
+      border: 1.5px solid #090d0b;
+      line-height: 1.1;
+    }
+
+    /* Marcadores de Hitos / Referencias Geográficas */
+    .landmark-pin {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid #f59e0b;
+      color: #fef3c7;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.7);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+      transform: translate(-50%, -50%);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .landmark-pin.is-custom {
+      border-color: #c084fc;
+      color: #f3e8ff;
+    }
+    .landmark-pin:active {
+      transform: translate(-50%, -50%) scale(1.1);
+    }
+
+    /* Clusters */
+    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+      background-color: rgba(16, 185, 129, 0.28) !important;
+    }
+    /* ... existing code ... -->
+    <!-- Panel Colapsable de Filtros y Chips -->
+    <div id="hudFiltersPanel" class="flex flex-col gap-2">
+      <!-- Fila 2: Chips de Filtro Táctiles -->
+      <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button id="toggleLandmarksBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-amber-600 text-white border-amber-300 shadow">
+          <span>📍 Hitos (0)</span>
+        </button>
+
+        <button id="filterEstablishmentBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-emerald-200 border-emerald-700/70">
+          <span>🌱 Todas (inc. sin etiq.)</span>
+        </button>
+
+        <button id="filterPendingBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700">
+          <span>🎯 Pendientes</span>
+        </button>
+
+        <button id="filterResearchBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-neutral-200 border-neutral-700">
+          <span>🔬 Grado Inv.</span>
+        </button>
+
+        <button id="addCustomLandmarkBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-purple-300 border-purple-700/80">
+          <span>📌 Marcar hito</span>
+        </button>
+
+        <button id="loadMoreBtn" class="hidden shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-emerald-300 border-emerald-700/80">
+          <span>+ Cargar más</span>
+        </button>
+
+        <button id="simGpsBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-sky-300 border-sky-800/70">
+          <span>📍 Simular GPS</span>
+        </button>
+
+        <button id="nearbyListBtn" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-amber-300 border-amber-800/70">
+          <span>🧭 Más cercanas</span>
+        </button>
+      </div>
+
+      <!-- Fila 3: Top Especies de la Zona (Chips dinámicos) -->
+      <div id="speciesChipsBar" class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+    </div>
+  </header>
+  <!-- ... existing code ... -->
+      <!-- Estado de las 2 Capas de Caché -->
+      <div class="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-3.5 flex flex-col gap-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Capa 1 · Base IndexedDB:</span>
+          <span id="cacheStatsDb" class="font-bold text-emerald-300">0 plantas · 0 hitos</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Capa 2 · Service Worker Cache:</span>
+          <span id="cacheStatsSw" class="font-bold text-sky-300">Verificando...</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-neutral-400">Archivos / Tiles / Fotos cacheados:</span>
+          <span id="cacheStatsEntries" class="font-bold text-amber-300">0 elementos</span>
+        </div>
+      </div>
+
+      <!-- Barra de Progreso de Pre-descarga -->
+      <!-- ... existing code ... -->
+          <h2 id="sheetCommonName" class="text-lg font-extrabold text-white leading-tight truncate">
+            Nombre común
+          </h2>
+          <p id="sheetSciName" class="text-sm italic text-emerald-300/90 truncate">
+            Nombre científico
+          </p>
+          <p id="sheetLandmarkRef" class="text-xs font-semibold text-amber-300/95 mt-1 truncate">
+            📍 Calculando referencia cercana...
+          </p>
+        </div>
+
+        <button id="closeSheetBtn" class="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center shrink-0 active:scale-95">
+          ✕
+        </button>
+      </div>
+
+      <!-- Carrusel de Fotos de la Observación -->
+      <!-- ... existing code ... -->
+    </div>
+  </section>
+
+  <!-- Modal Crear / Gestionar Hito Propio -->
+  <section id="customLandmarkModal" class="hidden fixed inset-0 z-[1220] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-neutral-950 border-t sm:border border-purple-700/70 rounded-t-3xl sm:rounded-3xl w-full max-w-md p-5 flex flex-col gap-3.5 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-base font-extrabold text-white">📌 Guardar hito propio</h3>
+          <p id="customLandmarkCoordsText" class="text-xs text-purple-300 mt-0.5">Coordenadas: --</p>
+        </div>
+        <button id="closeCustomLandmarkModalBtn" class="w-9 h-9 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <input id="customLandmarkNameInput" type="text" placeholder="Ej: Tranquera vieja, Cruce arroyo, Tala madre..." class="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-neutral-400 focus:outline-none focus:border-purple-400" />
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="useCurrentGpsForLandmarkBtn" class="py-2.5 px-3 rounded-xl bg-neutral-900 border border-sky-700/70 text-xs font-semibold text-sky-300 active:scale-95">
+          🛰️ Usar mi GPS actual
+        </button>
+        <button id="pickMapForLandmarkBtn" class="py-2.5 px-3 rounded-xl bg-neutral-900 border border-amber-700/70 text-xs font-semibold text-amber-300 active:scale-95">
+          👆 Elegir tocando mapa
+        </button>
+      </div>
+
+      <button id="saveCustomLandmarkBtn" class="w-full py-3 px-4 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-sm shadow-lg active:scale-98">
+        💾 Guardar referencia en el mapa
+      </button>
+
+      <div id="customLandmarksList" class="max-h-36 overflow-y-auto flex flex-col gap-1.5 border-t border-neutral-800 pt-2"></div>
+    </div>
+  </section>
+
+  <!-- Modal Detalle de Hito Seleccionado -->
+  <section id="landmarkInfoModal" class="hidden fixed inset-x-3 bottom-20 z-[1120] max-w-md mx-auto bg-neutral-950/95 border border-amber-500/70 rounded-2xl p-4 shadow-2xl backdrop-blur-md">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <span id="landmarkModalCategory" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">Referencia</span>
+        <h4 id="landmarkModalTitle" class="text-base font-extrabold text-white mt-1 truncate">Nombre del hito</h4>
+        <p id="landmarkModalDistance" class="text-xs font-semibold text-sky-300 mt-0.5">Distancia: --</p>
+        <p id="landmarkModalCoords" class="text-[11px] text-neutral-400 mt-0.5">--</p>
+      </div>
+      <button id="closeLandmarkInfoBtn" class="w-8 h-8 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 flex items-center justify-center shrink-0">✕</button>
+    </div>
+  </section>
+
+  <!-- Modal Lista "Más Cercanas" -->
+  <!-- ... existing code ... -->
+    const IDB_CONFIG = {
+      DB_NAME: 'RadarNativasPereyraDB',
+      DB_VERSION: 2,
+      STORE_NAME: 'observations_store',
+      RECORD_KEY: 'pereyra_observations_v1',
+      LANDMARKS_KEY: 'pereyra_landmarks_v1'
+    };
+
+    const STORAGE_KEYS = {
+      OBS_CACHE_FALLBACK: 'radar_nativas_pereyra_cache_v3',
+      LANDMARKS_CACHE_FALLBACK: 'radar_nativas_landmarks_v1',
+      CUSTOM_LANDMARKS: 'radar_nativas_custom_landmarks_v1',
+      COLLECTED_IDS: 'radar_nativas_collected_v1'
+    };
+
+    // Estado global
+    const state = {
+      observations: [],
+      filteredObservations: [],
+      autoLandmarks: [],
+      customLandmarks: [],
+      showLandmarks: true,
+      pickingCustomLandmarkOnMap: false,
+      pendingCustomCoords: null,
+      collectedIds: new Set(),
+      filters: {
+        search: '',
+        establishmentMode: 'all', // 'all' | 'hide_introduced' | 'only_native'
+        onlyPending: false,
+        onlyResearch: false,
+        selectedSpecies: ''
+      },
+      pagination: {
+        lowestId: null,
+        totalResults: null,
+        hasMore: false,
+        isFetching: false
+      },
+      gps: {
+        lat: null,
+        lng: null,
+        accuracy: null,
+        heading: null,
+        follow: true,
+        simMode: false,
+        watchId: null
+      },
+      selectedObs: null,
+      selectedLandmark: null,
+      isSatellite: true,
+      swActive: false,
+      hudCollapsed: false
+    };
+
+    let map, satelliteLayer, streetLayer, clusterGroup, landmarksLayer, userMarker, userAccuracyCircle, zoneRect;
+    const markerById = new Map();
+    // ... existing code ...
+        const CACHEABLE_HOSTS = [
+          'unpkg.com',
+          'cdn.tailwindcss.com',
+          'fonts.googleapis.com',
+          'fonts.gstatic.com',
+          'server.arcgisonline.com',
+          'tile.openstreetmap.org',
+          'static.inaturalist.org',
+          'inaturalist-open-data.s3.amazonaws.com'
+        ];
+        // ... existing code ...
+        function shouldCacheRequest(urlObj, sameOrigin) {
+          if (sameOrigin) return true;
+          return CACHEABLE_HOSTS.some((h) => urlObj.hostname === h || urlObj.hostname.endsWith('.' + h));
+        }
+
+        self.addEventListener('fetch', (event) => {
+          const req = event.request;
+          if (req.method !== 'GET') return;
+          const urlObj = new URL(req.url);
+          const sameOrigin = urlObj.origin === self.location.origin;
+
+          // No cachear llamadas dinámicas de búsqueda a las APIs (van a IndexedDB)
+          if (urlObj.hostname === 'api.inaturalist.org' || urlObj.hostname.includes('overpass')) return;
+
+          if (!shouldCacheRequest(urlObj, sameOrigin)) return;
+          // ... existing code ...
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.OBS_CACHE_FALLBACK);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return null;
+    }
+
+    async function saveLandmarksToIdb(items) {
+      const payload = { timestamp: Date.now(), items };
+      try {
+        const db = await openObservationsDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_CONFIG.STORE_NAME, 'readwrite');
+          tx.objectStore(IDB_CONFIG.STORE_NAME).put(payload, IDB_CONFIG.LANDMARKS_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        try {
+          localStorage.setItem(STORAGE_KEYS.LANDMARKS_CACHE_FALLBACK, JSON.stringify(payload));
+        } catch {}
+      }
+    }
+
+    async function loadLandmarksFromIdb() {
+      try {
+        const db = await openObservationsDb();
+        const data = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_CONFIG.STORE_NAME, 'readonly');
+          const req = tx.objectStore(IDB_CONFIG.STORE_NAME).get(IDB_CONFIG.LANDMARKS_KEY);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (data && Array.isArray(data.items) && data.items.length > 0) return data.items;
+      } catch {}
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.LANDMARKS_CACHE_FALLBACK);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items)) return parsed.items;
+        }
+      } catch {}
+      return [];
+    }
+
+    function loadCustomLandmarks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_LANDMARKS);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) state.customLandmarks = arr;
+        }
+      } catch {}
+    }
+
+    function saveCustomLandmarks() {
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_LANDMARKS, JSON.stringify(state.customLandmarks));
+    }
+
+    /**
+     * Inicialización al cargar DOM
+     */
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadCollectedIds();
+      loadCustomLandmarks();
+      initMap();
+      bindEvents();
+      updateNetworkStatusUI();
+      window.addEventListener('online', updateNetworkStatusUI);
+      window.addEventListener('offline', updateNetworkStatusUI);
+
+      await registerForcedServiceWorker();
+      startGpsTracking();
+      startCompassTracking();
+      await loadInitialData();
+      updateCacheStatsUI();
+    });
+    // ... existing code ...
+      clusterGroup = L.markerClusterGroup({
+        maxClusterRadius: 48,
+        disableClusteringAtZoom: 16,
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false,
+        chunkedLoading: true
+      });
+      map.addLayer(clusterGroup);
+
+      landmarksLayer = L.layerGroup();
+      map.addLayer(landmarksLayer);
+
+      map.on('dragstart', () => {
+        if (state.gps.follow) {
+          state.gps.follow = false;
+          updateFollowButtonUI();
+        }
+      });
+
+      map.on('click', (e) => {
+        if (state.pickingCustomLandmarkOnMap) {
+          state.pickingCustomLandmarkOnMap = false;
+          state.pendingCustomCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+          document.getElementById('customLandmarkCoordsText').textContent =
+            `Punto elegido: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+          document.getElementById('customLandmarkModal').classList.remove('hidden');
+          return;
+        }
+        if (state.gps.simMode) {
+          updateUserPosition(e.latlng.lat, e.latlng.lng, 8, null, true);
+          showToast('📍 Posición simulada actualizada');
+        }
+      });
+    }
+    // ... existing code ...
+      if (state.selectedObs) {
+        updateSelectedSheetDistance();
+      }
+      if (state.selectedLandmark) {
+        updateLandmarkInfoModalDistance();
+      }
+    }
+
+    function updateGpsStatus(text, dotColorClass) {
+      document.getElementById('gpsStatusText').textContent = text;
+      const dot = document.getElementById('gpsStatusDot');
+      dot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotColorClass}`;
+    }
+
+    /**
+     * 2B. DESCARGA AUTOMÁTICA DE HITOS / REFERENCIAS (OVERPASS API + ARGENTINAT PLACES)
+     */
+    async function fetchOverpassLandmarks() {
+      const bbox = `${AREA_BOUNDS.swlat},${AREA_BOUNDS.swlng},${AREA_BOUNDS.nelat},${AREA_BOUNDS.nelng}`;
+      const query = `
+        [out:json][timeout:25];
+        (
+          node["railway"~"station|halt"]["name"](${bbox});
+          way["railway"~"station|halt"]["name"](${bbox});
+          node["amenity"~"school|college|university|police"]["name"](${bbox});
+          way["amenity"~"school|college|university|police"]["name"](${bbox});
+          relation["amenity"~"school|college|university|police"]["name"](${bbox});
+          node["natural"="tree"]["name"](${bbox});
+          node["historic"]["name"](${bbox});
+          way["historic"]["name"](${bbox});
+          node["tourism"~"attraction|viewpoint|information|picnic_site|camp_site"]["name"](${bbox});
+          way["tourism"~"attraction|viewpoint|information|picnic_site|camp_site"]["name"](${bbox});
+          way["leisure"~"park|nature_reserve"]["name"](${bbox});
+          relation["leisure"~"park|nature_reserve"]["name"](${bbox});
+          way["waterway"~"stream|canal|river"]["name"](${bbox});
+          node["barrier"="gate"]["name"](${bbox});
+        );
+        out center;
+      `;
+
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter'
+      ];
+
+      let elements = [];
+      for (const endpoint of endpoints) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: 'data=' + encodeURIComponent(query)
+          });
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json && Array.isArray(json.elements)) {
+            elements = json.elements;
+            break;
+          }
+        } catch (err) {
+          console.warn('Error en endpoint Overpass:', endpoint, err);
+        }
+      }
+
+      if (elements.length === 0) return [];
+
+      const rawLandmarks = [];
+      for (const el of elements) {
+        const tags = el.tags || {};
+        const name = (tags.name || '').trim();
+        if (!name) continue;
+
+        const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+        const lng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+        if (typeof lat !== 'number' || typeof lng !== 'number') continue;
+
+        const meta = classifyOsmLandmark(tags);
+        rawLandmarks.push({
+          id: `osm_${el.type}_${el.id}`,
+          name,
+          category: meta.category,
+          icon: meta.icon,
+          lat,
+          lng,
+          source: 'osm'
+        });
+      }
+
+      return deduplicateLandmarks(rawLandmarks);
+    }
+
+    function classifyOsmLandmark(tags) {
+      if (tags.railway) return { category: 'Estación / Apeadero', icon: '🚉' };
+      if (tags.amenity === 'police' || tags.amenity === 'school' || tags.amenity === 'college' || tags.amenity === 'university') {
+        return { category: 'Institución / Escuela', icon: '🏛️' };
+      }
+      if (tags.natural === 'tree') return { category: 'Árbol notable', icon: '🌳' };
+      if (tags.waterway) return { category: 'Arroyo / Curso de agua', icon: '💧' };
+      if (tags.barrier === 'gate') return { category: 'Acceso / Portón', icon: '🚧' };
+      if (tags.historic) return { category: 'Sitio histórico', icon: '🗿' };
+      if (tags.tourism === 'viewpoint' || tags.tourism === 'attraction') return { category: 'Mirador / Atractivo', icon: '🔭' };
+      return { category: 'Reserva / Sector', icon: '🧭' };
+    }
+
+    function extractArgentiNatPlaceLandmarks(rawResults) {
+      const buckets = new Map();
+      for (const item of rawResults) {
+        const guess = (item.place_guess || '').trim();
+        if (!guess) continue;
+        // Tomar el primer segmento específico antes de la coma (ej: "La Cantera, Pereyra...")
+        const shortPlace = guess.split(',')[0].trim();
+        if (!shortPlace || shortPlace.length < 4) continue;
+        const norm = normalizeText(shortPlace);
+        if (norm.includes('berazategui') || norm.includes('buenos aires') || norm.includes('argentina')) continue;
+
+        let lat = null, lng = null;
+        if (item.geojson && Array.isArray(item.geojson.coordinates)) {
+          lng = parseFloat(item.geojson.coordinates[0]);
+          lat = parseFloat(item.geojson.coordinates[1]);
+        }
+        if (isNaN(lat) || isNaN(lng)) continue;
+
+        const b = buckets.get(norm) || { name: shortPlace, lats: [], lngs: [] };
+        b.lats.push(lat);
+        b.lngs.push(lng);
+        buckets.set(norm, b);
+      }
+
+      const derived = [];
+      for (const [norm, b] of buckets.entries()) {
+        if (b.lats.length < 3) continue; // Solo sectores con varias observaciones reales
+        const avgLat = b.lats.reduce((a, c) => a + c, 0) / b.lats.length;
+        const avgLng = b.lngs.reduce((a, c) => a + c, 0) / b.lngs.length;
+        derived.push({
+          id: `inat_place_${norm.replace(/\s+/g, '_')}`,
+          name: b.name,
+          category: 'Sector ArgentiNat',
+          icon: '🌿',
+          lat: avgLat,
+          lng: avgLng,
+          source: 'argentinat'
+        });
+      }
+      return derived;
+    }
+
+    function deduplicateLandmarks(list) {
+      const unique = [];
+      for (const item of list) {
+        const normName = normalizeText(item.name);
+        const dup = unique.find((u) => {
+          const sameName = normalizeText(u.name) === normName;
+          const dist = haversineMeters(u.lat, u.lng, item.lat, item.lng);
+          return sameName && dist < 350;
+        });
+        if (!dup) {
+          unique.push(item);
+        }
+      }
+      return unique;
+    }
+
+    function getAllLandmarks() {
+      return [...state.autoLandmarks, ...state.customLandmarks];
+    }
+
+    function renderLandmarks() {
+      landmarksLayer.clearLayers();
+      const all = getAllLandmarks();
+      const toggleBtn = document.getElementById('toggleLandmarksBtn');
+      toggleBtn.innerHTML = `<span>📍 Hitos (${all.length})</span>`;
+      toggleBtn.className = state.showLandmarks
+        ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-amber-600 text-white border-amber-300 shadow'
+        : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 bg-neutral-900/90 text-amber-200 border-amber-800/70';
+
+      if (!state.showLandmarks) return;
+
+      for (const lm of all) {
+        const isCustom = lm.source === 'custom';
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="landmark-pin ${isCustom ? 'is-custom' : ''}"><span>${lm.icon || '📍'}</span><span>${escapeHtml(lm.name)}</span></div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+
+        const marker = L.marker([lm.lat, lm.lng], { icon, zIndexOffset: 650 });
+        marker.on('click', () => openLandmarkInfoModal(lm));
+        marker.addTo(landmarksLayer);
+      }
+    }
+
+    function openLandmarkInfoModal(lm) {
+      state.selectedLandmark = lm;
+      document.getElementById('landmarkModalCategory').textContent = `${lm.icon || '📍'} ${lm.category || 'Referencia'}`;
+      document.getElementById('landmarkModalTitle').textContent = lm.name;
+      document.getElementById('landmarkModalCoords').textContent = `${lm.lat.toFixed(5)}, ${lm.lng.toFixed(5)}`;
+      updateLandmarkInfoModalDistance();
+      document.getElementById('landmarkInfoModal').classList.remove('hidden');
+    }
+
+    function updateLandmarkInfoModalDistance() {
+      const el = document.getElementById('landmarkModalDistance');
+      const lm = state.selectedLandmark;
+      if (!lm) return;
+      if (state.gps.lat === null || state.gps.lng === null) {
+        el.textContent = 'Activá GPS para ver distancia y rumbo desde tu posición';
+        return;
+      }
+      const dist = haversineMeters(state.gps.lat, state.gps.lng, lm.lat, lm.lng);
+      const dir = cardinalDirection(state.gps.lat, state.gps.lng, lm.lat, lm.lng);
+      el.textContent = `🧭 A ${formatDistance(dist)} al ${dir} de tu posición`;
+    }
+
+    function findNearestLandmarkRef(lat, lng) {
+      const all = getAllLandmarks();
+      if (all.length === 0) return null;
+      let best = null;
+      let bestDist = Infinity;
+      for (const lm of all) {
+        const d = haversineMeters(lat, lng, lm.lat, lm.lng);
+        if (d < bestDist) {
+          bestDist = d;
+          best = lm;
+        }
+      }
+      if (!best) return null;
+      const dirFromLandmark = cardinalDirection(best.lat, best.lng, lat, lng);
+      return `📍 A ${formatDistance(bestDist)} al ${dirFromLandmark} de ${best.name}`;
+    }
+
+    /**
+     * 3. CARGA INICIAL (EMBEBIDOS -> INDEXEDDB INSTANTÁNEO -> RED EN SEGUNDO PLANO)
+     */
+    async function loadInitialData() {
+      // 1) Datos embebidos (si viene de un respaldo HTML)
+      try {
+        const embeddedRaw = document.getElementById('embedded-observations-data').textContent;
+        const embedded = JSON.parse(embeddedRaw);
+        if (Array.isArray(embedded) && embedded.length > 0) {
+          state.observations = embedded;
+          updatePaginationMetaFromCurrent();
+          await saveObservationsToIdb(embedded);
+          buildTopSpeciesChips();
+          applyFiltersAndRender();
+        }
+      } catch {}
+
+      // 2) Carga inmediata desde IndexedDB (0 ms offline)
+      const [cached, cachedLandmarks] = await Promise.all([
+        loadObservationsFromIdb(),
+        loadLandmarksFromIdb()
+      ]);
+
+      if (cachedLandmarks.length > 0) {
+        state.autoLandmarks = cachedLandmarks;
+      }
+      renderLandmarks();
+
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        state.observations = cached.items;
+        updatePaginationMetaFromCurrent();
+        const dateStr = new Date(cached.timestamp).toLocaleDateString('es-AR', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        document.getElementById('cacheInfoText').textContent = `${cached.items.length} plantas · ${getAllLandmarks().length} hitos (${dateStr})`;
+        buildTopSpeciesChips();
+        applyFiltersAndRender();
+      }
+
+      // 3) Si hay conexión, sincronizar observaciones e hitos de Overpass en paralelo
+      if (navigator.onLine) {
+        const isFirstLoad = state.observations.length === 0;
+        const tasks = [
+          fetchArgentiNatObservations({
+            reset: false,
+            maxPagesToFetch: isFirstLoad ? 10 : 3
+          })
+        ];
+        if (state.autoLandmarks.length === 0) {
+          tasks.push(syncAllLandmarks(false));
+        }
+        await Promise.allSettled(tasks);
+      } else if (state.observations.length === 0) {
+        showToast('📴 Sin conexión y sin datos guardados aún. Conectate una vez para descargar.');
+      }
+    }
+
+    async function syncAllLandmarks(showNotification = true) {
+      if (!navigator.onLine) return;
+      const osmItems = await fetchOverpassLandmarks();
+      if (osmItems.length > 0) {
+        const existingInat = state.autoLandmarks.filter((l) => l.source === 'argentinat');
+        state.autoLandmarks = deduplicateLandmarks([...osmItems, ...existingInat]);
+        await saveLandmarksToIdb(state.autoLandmarks);
+        renderLandmarks();
+        updateCacheStatsUI();
+        if (showNotification) {
+          showToast(`📍 ${state.autoLandmarks.length} referencias geográficas descargadas`);
+        }
+      }
+    }
+    // ... existing code ...
+          const normalized = normalizeObservations(results);
+          await mergeObservations(normalized);
+
+          // Extraer sectores nombrados de ArgentiNat para enriquecer referencias
+          const placeLandmarks = extractArgentiNatPlaceLandmarks(results);
+          if (placeLandmarks.length > 0) {
+            state.autoLandmarks = deduplicateLandmarks([...state.autoLandmarks, ...placeLandmarks]);
+            await saveLandmarksToIdb(state.autoLandmarks);
+            renderLandmarks();
+          }
+
+          const pct = totalInZone
+            ? Math.min(96, Math.round((state.observations.length / totalInZone) * 100))
+            : Math.min(95, Math.round((pageIdx / maxPagesToFetch) * 100));
+          loadingProgress.style.width = `${pct}%`;
+
+          if (onProgress) {
+            onProgress(state.observations.length, totalInZone, pct);
+          }
+
+          if (pageIdx === 1 || pageIdx % 2 === 0) {
+            buildTopSpeciesChips();
+            applyFiltersAndRender();
+          }
+
+          if (results.length < 200) {
+            state.pagination.hasMore = false;
+            break;
+          } else {
+            state.pagination.hasMore = true;
+          }
+        }
+
+        const loadMoreBtn = document.getElementById('loadMoreBtn');
+        if (loadMoreBtn) {
+          loadMoreBtn.classList.toggle('hidden', !state.pagination.hasMore);
+        }
+
+        buildTopSpeciesChips();
+        applyFiltersAndRender();
+        document.getElementById('cacheInfoText').textContent = `${state.observations.length} plantas · ${getAllLandmarks().length} hitos`;
+      } catch (err) {
+        console.error('Error sincronizando ArgentiNat:', err);
+        if (state.observations.length > 0 && !onProgress) {
+          showToast('📴 Usando datos guardados en caché local');
+        }
+      } finally {
+        state.pagination.isFetching = false;
+        loadingProgress.style.width = '100%';
+        setTimeout(() => loadingBar.classList.add('hidden'), 300);
+      }
+    }
+    // ... existing code ...
+    async function batchCacheUrls(urls, onBatchProgress) {
+      if (!('caches' in window) || urls.length === 0) return;
+      const cache = await caches.open(CACHE_NAME);
+      const BATCH_SIZE = 6;
+      let done = 0;
+
+      const fetchAndPutWithRetry = async (u, retries = 2) => {
+        const existing = await cache.match(u);
+        if (existing) return;
+        for (let attempt = 0; attempt <= retries; attempt++) {
+          try {
+            const res = await fetch(u, { mode: 'cors' });
+            if (res && (res.ok || res.type === 'opaque')) {
+              await cache.put(u, res);
+              return;
+            }
+          } catch {}
+          if (attempt < retries) {
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          }
+        }
+      };
+
+      for (let i = 0; i < urls.length; i += BATCH_SIZE) {
+        const slice = urls.slice(i, i + BATCH_SIZE);
+        await Promise.allSettled(slice.map((u) => fetchAndPutWithRetry(u, 2)));
+        done += slice.length;
+        if (onBatchProgress) onBatchProgress(Math.min(done, urls.length), urls.length);
+      }
+    }
+    // ... existing code ...
+      try {
+        // Paso A: Completar observaciones de la zona + hitos de Overpass
+        setStep('1/3 Descargando plantas e hitos de Pereyra...', 5);
+        await Promise.allSettled([
+          fetchArgentiNatObservations({
+            reset: false,
+            maxPagesToFetch: 10,
+            onProgress: (count, total, subPct) => {
+              const overall = 5 + Math.round(subPct * 0.25);
+              setStep(`1/3 Plantas: ${count}${total ? '/' + total : ''} · Hitos: ${getAllLandmarks().length}`, overall);
+            }
+          }),
+          syncAllLandmarks(false)
+        ]);
+
+        // Paso B: Pre-cachear mosaicos del mapa (zooms 13 a 16)
+        const tileUrls = generateAreaTileUrls([13, 14, 15, 16]);
+        // ... existing code ...
+    async function updateCacheStatsUI() {
+      document.getElementById('cacheStatsDb').textContent = `${state.observations.length} plantas · ${getAllLandmarks().length} hitos`;
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const keys = await cache.keys();
+          document.getElementById('cacheStatsEntries').textContent = `${keys.length} elementos`;
+        } catch {
+          document.getElementById('cacheStatsEntries').textContent = 'Disponible';
+        }
+      }
+    }
+    // ... existing code ...
+      document.getElementById('sheetCommonName').textContent = obs.commonName;
+      document.getElementById('sheetSciName').textContent = obs.sciName;
+
+      const refEl = document.getElementById('sheetLandmarkRef');
+      const nearestRef = findNearestLandmarkRef(obs.lat, obs.lng);
+      refEl.textContent = nearestRef || '📍 Sin hitos cercanos cargados aún';
+
+      const nativeBadge = document.getElementById('sheetNativeBadge');
+      // ... existing code ...
+      // Filtrado y botones de Hitos
+      document.getElementById('toggleLandmarksBtn').addEventListener('click', () => {
+        state.showLandmarks = !state.showLandmarks;
+        renderLandmarks();
+        showToast(state.showLandmarks ? '📍 Referencias geográficas visibles' : '🙈 Referencias ocultas');
+      });
+
+      document.getElementById('closeLandmarkInfoBtn').addEventListener('click', () => {
+        state.selectedLandmark = null;
+        document.getElementById('landmarkInfoModal').classList.add('hidden');
+      });
+
+      document.getElementById('addCustomLandmarkBtn').addEventListener('click', openCustomLandmarkModal);
+      document.getElementById('closeCustomLandmarkModalBtn').addEventListener('click', () => {
+        state.pickingCustomLandmarkOnMap = false;
+        document.getElementById('customLandmarkModal').classList.add('hidden');
+      });
+      document.getElementById('useCurrentGpsForLandmarkBtn').addEventListener('click', () => {
+        if (state.gps.lat === null) {
+          showToast('📡 Esperando señal GPS para tomar tus coordenadas');
+          return;
+        }
+        state.pendingCustomCoords = { lat: state.gps.lat, lng: state.gps.lng };
+        document.getElementById('customLandmarkCoordsText').textContent =
+          `GPS actual: ${state.gps.lat.toFixed(5)}, ${state.gps.lng.toFixed(5)}`;
+      });
+      document.getElementById('pickMapForLandmarkBtn').addEventListener('click', () => {
+        state.pickingCustomLandmarkOnMap = true;
+        document.getElementById('customLandmarkModal').classList.add('hidden');
+        showToast('👆 Tocá en el mapa el punto exacto donde querés marcar tu hito');
+      });
+      document.getElementById('saveCustomLandmarkBtn').addEventListener('click', () => {
+        const name = document.getElementById('customLandmarkNameInput').value.trim();
+        if (!name) {
+          showToast('✍️ Escribí un nombre para el hito');
+          return;
+        }
+        const coords = state.pendingCustomCoords || (state.gps.lat !== null ? { lat: state.gps.lat, lng: state.gps.lng } : null);
+        if (!coords) {
+          showToast('📍 Elegí un punto en el mapa o esperá señal GPS');
+          return;
+        }
+        state.customLandmarks.push({
+          id: `custom_${Date.now()}`,
+          name,
+          category: 'Hito propio de campo',
+          icon: '📌',
+          lat: coords.lat,
+          lng: coords.lng,
+          source: 'custom'
+        });
+        saveCustomLandmarks();
+        renderLandmarks();
+        renderCustomLandmarksList();
+        document.getElementById('customLandmarkNameInput').value = '';
+        document.getElementById('customLandmarkModal').classList.add('hidden');
+        showToast(`📌 Hito "${name}" guardado`);
+      });
+
+      document.getElementById('loadMoreBtn').addEventListener('click', async () => {
+        showToast('⏳ Cargando más observaciones antiguas...');
+        await fetchArgentiNatObservations({ reset: false, maxPagesToFetch: 5 });
+      });
+
+      document.getElementById('filterEstablishmentBtn').addEventListener('click', () => {
+      // ... existing code ...
+      document.getElementById('syncOnlyBtn').addEventListener('click', async () => {
+        document.getElementById('offlinePrepModal').classList.add('hidden');
+        showToast('↻ Sincronizando plantas e hitos...');
+        await Promise.allSettled([
+          fetchArgentiNatObservations({ reset: true, maxPagesToFetch: 10 }),
+          syncAllLandmarks(false)
+        ]);
+        showToast(`✅ ${state.observations.length} plantas y ${getAllLandmarks().length} hitos sincronizados`);
+      });
+      // ... existing code ...
+    function capitalizeFirst(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function openCustomLandmarkModal() {
+      const coords = state.gps.lat !== null
+        ? { lat: state.gps.lat, lng: state.gps.lng }
+        : { lat: map.getCenter().lat, lng: map.getCenter().lng };
+      state.pendingCustomCoords = coords;
+      const sourceLabel = state.gps.lat !== null ? 'GPS actual' : 'Centro del mapa';
+      document.getElementById('customLandmarkCoordsText').textContent =
+        `${sourceLabel}: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
+      renderCustomLandmarksList();
+      document.getElementById('customLandmarkModal').classList.remove('hidden');
+    }
+
+    function renderCustomLandmarksList() {
+      const box = document.getElementById('customLandmarksList');
+      box.innerHTML = '';
+      if (state.customLandmarks.length === 0) {
+        box.innerHTML = '<p class="text-[11px] text-neutral-500 text-center py-1">Todavía no guardaste hitos propios.</p>';
+        return;
+      }
+      for (const lm of state.customLandmarks) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-neutral-900 border border-neutral-800 rounded-xl px-2.5 py-1.5 text-xs';
+        row.innerHTML = `
+          <span class="text-purple-200 font-semibold truncate">📌 ${escapeHtml(lm.name)}</span>
+          <button class="text-rose-400 hover:text-rose-300 font-bold px-1.5" title="Borrar hito">✕</button>
+        `;
+        row.querySelector('button').onclick = () => {
+          state.customLandmarks = state.customLandmarks.filter((item) => item.id !== lm.id);
+          saveCustomLandmarks();
+          renderLandmarks();
+          renderCustomLandmarksList();
+        };
+        box.appendChild(row);
+      }
+    }
+
+    let toastTimer = null;
+    // ... existing code ...
